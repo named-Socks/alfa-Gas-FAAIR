@@ -8,6 +8,7 @@ from alertas_view import AlertasView
 from pedidos_view import PedidosView
 from historial_view import HistorialView
 from reportes_view import ReportesView
+from productos_view import ProductosView
 from ajustes_view import AjustesView
 
 ctk.set_appearance_mode("Light")
@@ -45,6 +46,7 @@ class AlfaGasApp(ctk.CTk):
             font=("Arial", 13),
             rowheight=44,
             background="#FFFFFF",
+            foreground="#1C2833",
             fieldbackground="#FFFFFF",
             borderwidth=0
         )
@@ -57,8 +59,37 @@ class AlfaGasApp(ctk.CTk):
             borderwidth=1,
             relief="solid"
         )
-        style.map("Treeview", background=[("selected", "#D4E6D9")])
+        style.map(
+            "Treeview",
+            background=[("selected", "#C8E6C9")],
+            foreground=[("selected", "#111827")]
+        )
         style.map("Treeview.Heading", background=[("active", "#18321E")])
+
+        # Aplica negrita automáticamente al renglón seleccionado en todas las tablas
+        self.bind_class("Treeview", "<<TreeviewSelect>>", self._al_seleccionar_fila_tabla, add="+")
+
+    def _al_seleccionar_fila_tabla(self, event):
+        tree = event.widget
+        if not isinstance(tree, ttk.Treeview):
+            return
+
+        tree.tag_configure("fila_seleccionada", font=("Arial", 13, "bold"))
+        seleccionados = set(tree.selection())
+
+        def actualizar_nodos(padre=""):
+            for item in tree.get_children(padre):
+                tags = list(tree.item(item, "tags"))
+                tiene_tag = "fila_seleccionada" in tags
+                if item in seleccionados and not tiene_tag:
+                    tags.append("fila_seleccionada")
+                    tree.item(item, tags=tags)
+                elif item not in seleccionados and tiene_tag:
+                    tags.remove("fila_seleccionada")
+                    tree.item(item, tags=tags)
+                actualizar_nodos(item)
+
+        actualizar_nodos()
 
     def registrar_vistas(self):
         clases_vistas = {
@@ -69,6 +100,7 @@ class AlfaGasApp(ctk.CTk):
             "pedidos": PedidosView,
             "historial": HistorialView,
             "reportes": ReportesView,
+            "productos": ProductosView,
             "ajustes": AjustesView
         }
         for nombre, ClaseVista in clases_vistas.items():
@@ -88,6 +120,3 @@ class AlfaGasApp(ctk.CTk):
 if __name__ == "__main__":
     app = AlfaGasApp()
     app.mainloop()
-
-
-

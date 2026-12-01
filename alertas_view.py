@@ -1,8 +1,9 @@
+import os
 from datetime import date
 import customtkinter as ctk
 from tkinter import ttk
-from database import formatear_fecha, armar_direccion
 from PIL import Image
+from database import formatear_fecha, armar_direccion, ComboBuscable, TooltipTabla
 
 
 class AlertasView(ctk.CTkFrame):
@@ -11,81 +12,133 @@ class AlertasView(ctk.CTkFrame):
         self.controller = controller
         self._predicciones_cache = {}
 
-        # Barra superior
         header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=88)
         header.pack(fill="x", side="top")
 
-        img_icono = Image.open("/home/jayb/Documentos/GitHub/alfa-Gas-FAAIR/alfaGasIcono.png")
-        self.icono_alfa = ctk.CTkImage(light_image=img_icono, dark_image=img_icono, size=(209, 71.33))
-
-        ctk.CTkLabel(
-            header,
-            image=self.icono_alfa,
-            text="   Alertas de predicción",
-            compound="left",
-            font=("Arial", 28, "bold"),
-            text_color="#FFFFFF"
-        ).pack(side="left", padx=35, pady=22)
+        ruta_icono = os.path.join(os.path.dirname(os.path.abspath(__file__)), "alfaGasIcono.png")
+        if os.path.exists(ruta_icono):
+            img_icono = Image.open(ruta_icono)
+            self.icono_alfa = ctk.CTkImage(light_image=img_icono, dark_image=img_icono, size=(209, 71))
+            ctk.CTkLabel(
+                header,
+                image=self.icono_alfa,
+                text="   Alertas de predicción",
+                compound="left",
+                font=("Arial", 28, "bold"),
+                text_color="#FFFFFF"
+            ).pack(side="left", padx=35, pady=18)
+        else:
+            ctk.CTkLabel(
+                header,
+                text="🔥 ALFA GAS      Alertas de predicción",
+                font=("Arial", 28, "bold"),
+                text_color="#FFFFFF"
+            ).pack(side="left", padx=35, pady=22)
 
         ctk.CTkButton(
             header,
-            text="Regresar a inicio 🏠",
+            text="Menú 🏠",
             fg_color="#F8F9FA",
             text_color="#214328",
             hover_color="#E2E6EA",
-            font=("Arial", 16, "bold"),
-            height=42,
-            corner_radius=20,
+            font=("Arial", 20, "bold"),
+            width=165,
+            height=52,
+            corner_radius=24,
             command=lambda: self.controller.mostrar_pantalla("menu")
         ).pack(side="right", padx=35)
+
+        self.lbl_admin = ctk.CTkLabel(
+            header,
+            text="",
+            font=("Arial", 22, "bold"),
+            text_color="#FFFFFF"
+        )
+        self.lbl_admin.pack(side="right", padx=16)
 
         self.lbl_admin = ctk.CTkLabel(header, text="", font=("Arial", 16, "bold"), text_color="#FFFFFF")
         self.lbl_admin.pack(side="right", padx=12)
 
-        # Contenedor principal
         main_frame = ctk.CTkFrame(self, fg_color="#FFFFFF", corner_radius=15)
         main_frame.pack(fill="both", expand=True, padx=20, pady=20)
 
-        # Barra superior de filtros (letra agrandada)
-        barra = ctk.CTkFrame(main_frame, fg_color="transparent")
-        barra.pack(fill="x", padx=20, pady=(20, 10))
+        # Panel uniforme de filtros
+        barra = ctk.CTkFrame(
+            main_frame,
+            fg_color="#EEF4F0",
+            border_width=1.5,
+            border_color="#B8CEBE",
+            corner_radius=12
+        )
+        barra.pack(fill="x", padx=20, pady=(18, 12))
 
         ctk.CTkLabel(
             barra,
             text="Urgencia:",
-            font=("Arial", 17, "bold"),
-            text_color="#2C3E50"
-        ).pack(side="left", padx=(0, 12))
+            font=("Arial", 16, "bold"),
+            text_color="#1E293B"
+        ).pack(side="left", padx=(16, 8), pady=12)
 
-        self.var_urgencia = ctk.StringVar(value="Todas")
-        ctk.CTkOptionMenu(
+        self.combo_urgencia = ComboBuscable(
             barra,
-            variable=self.var_urgencia,
             values=["Todas", "Crítica / Vencida", "Hoy", "Próximos 3 días", "En tiempo"],
-            width=235,
+            width=225,
             height=44,
             font=("Arial", 16),
-            dropdown_font=("Arial", 16),
-            fg_color="#F8F9FA",
-            text_color="#2C3E50",
-            button_color="#D5DBDB",
+            dropdown_font=("Arial", 15),
             command=lambda _: self.cargar_datos()
-        ).pack(side="left")
+        )
+        self.combo_urgencia.pack(side="left", padx=(0, 14), pady=12)
+
+        ctk.CTkLabel(
+            barra,
+            text="Último aviso:",
+            font=("Arial", 16, "bold"),
+            text_color="#1E293B"
+        ).pack(side="left", padx=(0, 8), pady=12)
+
+        self.combo_aviso = ComboBuscable(
+            barra,
+            values=["Todos los avisos", "SIN_ENVIAR", "ENVIADO", "ENTREGADO", "FALLIDO"],
+            width=215,
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15),
+            command=lambda _: self.cargar_datos()
+        )
+        self.combo_aviso.pack(side="left", padx=(0, 12), pady=12)
+
+        ctk.CTkButton(
+            barra,
+            text="🔄 Limpiar",
+            width=110,
+            height=44,
+            fg_color="#F5CBA7",
+            hover_color="#F0B27A",
+            text_color="#1E293B",
+            font=("Arial", 16, "bold"),
+            corner_radius=10,
+            command=self.limpiar_filtros
+        ).pack(side="left", padx=(0, 10), pady=12)
 
         self.entry_buscar = ctk.CTkEntry(
             barra,
             placeholder_text="🔍 Buscar por cliente o teléfono...",
-            width=330,
+            width=290,
             height=44,
             font=("Arial", 16),
-            corner_radius=22
+            fg_color="#FFFFFF",
+            text_color="#111827",
+            border_width=2,
+            border_color="#214328",
+            corner_radius=10
         )
-        self.entry_buscar.pack(side="right")
+        self.entry_buscar.pack(side="right", padx=(10, 16), pady=12)
         self.entry_buscar.bind("<KeyRelease>", lambda _: self.cargar_datos())
 
-        # Contenedor de tabla con barras de desplazamiento (tamaño de tabla sin cambios)
+        # Tabla
         tabla_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
-        tabla_frame.pack(fill="both", expand=True, padx=20, pady=15)
+        tabla_frame.pack(fill="both", expand=True, padx=20, pady=(4, 18))
 
         scroll_y = ttk.Scrollbar(tabla_frame, orient="vertical")
         scroll_x = ttk.Scrollbar(tabla_frame, orient="horizontal")
@@ -105,7 +158,7 @@ class AlertasView(ctk.CTkFrame):
             "ID", "Cliente", "Teléfono", "Dirección",
             "Agotamiento est.", "Cantidad est.", "Probabilidad", "Prioridad", "Último aviso"
         ]
-        anchos = [65, 200, 140, 260, 175, 145, 140, 160, 150]
+        anchos = [65, 200, 140, 270, 175, 145, 140, 165, 150]
         for col, texto, ancho in zip(columnas, encabezados, anchos):
             self.tabla.heading(col, text=texto)
             self.tabla.column(col, anchor="center", width=ancho, minwidth=ancho)
@@ -113,6 +166,14 @@ class AlertasView(ctk.CTkFrame):
         scroll_y.pack(side="right", fill="y")
         scroll_x.pack(side="bottom", fill="x")
         self.tabla.pack(side="left", fill="both", expand=True)
+
+        TooltipTabla(self.tabla, ["direccion"])
+
+    def limpiar_filtros(self):
+        self.combo_urgencia.set("Todas")
+        self.combo_aviso.set("Todos los avisos")
+        self.entry_buscar.delete(0, "end")
+        self.cargar_datos()
 
     def cargar_datos(self):
         for item in self.tabla.get_children():
@@ -141,7 +202,11 @@ class AlertasView(ctk.CTkFrame):
                 c.telefono_whatsapp_cliente,
                 d.calle,
                 d.num_exterior,
+                d.num_interior,
                 col.nombre_colonia,
+                col.codigo_postal,
+                m.nombre_municipio,
+                ef.nombre_entidad_fede,
                 pr.fecha_estimada_agotamiento,
                 pr.cantidad_estimada,
                 pr.probabilidad,
@@ -156,12 +221,15 @@ class AlertasView(ctk.CTkFrame):
             JOIN cliente c ON c.id_cliente = pr.id_cliente
             LEFT JOIN direccion d ON d.id_cliente = c.id_cliente AND d.direccion_recurrente_cliente = 1
             LEFT JOIN colonia col ON col.id_colonia = d.id_colonia
+            LEFT JOIN municipio m ON m.id_municipio = col.id_municipio
+            LEFT JOIN entidad_federativa ef ON ef.id_entidad_fede = m.id_entidad_fede
             WHERE {where_sql}
             ORDER BY pr.fecha_estimada_agotamiento ASC
         """
         filas = self.controller.db.consultar(query, tuple(params))
         hoy = date.today()
-        filtro_urg = self.var_urgencia.get()
+        filtro_urg = self.combo_urgencia.get()
+        filtro_aviso = self.combo_aviso.get()
 
         for f in filas:
             fecha_ag = f["fecha_estimada_agotamiento"]
@@ -176,7 +244,11 @@ class AlertasView(ctk.CTkFrame):
             else:
                 urgencia = "En tiempo"
 
-            if filtro_urg != "Todas" and urgencia != filtro_urg:
+            if filtro_urg and filtro_urg != "Todas" and urgencia != filtro_urg:
+                continue
+
+            estado_aviso = f["estado_notif"] or "SIN_ENVIAR"
+            if filtro_aviso and filtro_aviso != "Todos los avisos" and estado_aviso != filtro_aviso:
                 continue
 
             self._predicciones_cache[str(f["id_prediccion"])] = f
@@ -191,12 +263,12 @@ class AlertasView(ctk.CTkFrame):
                     f["id_prediccion"],
                     f["nombre_cliente"],
                     f["telefono_whatsapp_cliente"],
-                    armar_direccion(f["calle"], f["num_exterior"], f["nombre_colonia"]),
+                    armar_direccion(f),
                     formatear_fecha(fecha_ag),
                     cant_txt,
                     prob_txt,
                     urgencia,
-                    f["estado_notif"] or "SIN_ENVIAR",
+                    estado_aviso,
                 ),
             )
 

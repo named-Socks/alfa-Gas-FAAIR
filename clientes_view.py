@@ -1,42 +1,44 @@
+import os
 import customtkinter as ctk
 from tkinter import ttk, messagebox
 from PIL import Image
-from database import formatear_fecha, armar_direccion
+from database import formatear_fecha, armar_direccion, ComboBuscable, TooltipTabla
 
 
 class ModalEditarCliente(ctk.CTkToplevel):
     """Ventana emergente para registrar un cliente nuevo o editar uno existente."""
 
-    def __init__(self, parent, db, datos_cliente, colonias_map, al_guardar, id_sucursal=None):
+    def __init__(self, parent, db, id_sucursal, datos_cliente, al_guardar):
         super().__init__(parent)
         self.db = db
-        self.datos_cliente = datos_cliente or {}
-        self.es_nuevo = datos_cliente is None
-        self.colonias_map = colonias_map
-        self.al_guardar = al_guardar
         self.id_sucursal = id_sucursal
+        self.datos = datos_cliente
+        self.al_guardar = al_guardar
+        self._es_nuevo = datos_cliente is None
 
-        self.title("Nuevo cliente - Alfa Gas" if self.es_nuevo else "Editar cliente - Alfa Gas")
-        self.geometry("540x670")
+        self._estados_map = {}
+        self._municipios_map = {}
+        self._colonias_map = {}
+
+        titulo_win = "Nuevo cliente - Alfa Gas" if self._es_nuevo else "Editar cliente - Alfa Gas"
+        self.title(titulo_win)
+        self.geometry("620x740")
         self.resizable(False, False)
         self.configure(fg_color="#F4F6F7")
         self.transient(parent.winfo_toplevel())
         self.bind("<Escape>", lambda _: self.destroy())
 
-        # Barra superior
-        header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=76)
+        header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=74)
         header.pack(fill="x", side="top")
         header.pack_propagate(False)
 
-        titulo_modal = "➕  Nuevo cliente" if self.es_nuevo else "✏️  Editar cliente"
         ctk.CTkLabel(
             header,
-            text=titulo_modal,
-            font=("Arial", 24, "bold"),
+            text="➕  Registrar nuevo cliente" if self._es_nuevo else f"✏️  Editar cliente #{datos_cliente['id_cliente']}",
+            font=("Arial", 22, "bold"),
             text_color="#FFFFFF"
         ).pack(side="left", padx=24)
 
-        # Contenedor blanco principal
         card = ctk.CTkFrame(
             self,
             fg_color="#FFFFFF",
@@ -44,166 +46,152 @@ class ModalEditarCliente(ctk.CTkToplevel):
             border_width=1,
             border_color="#D5DBDB"
         )
-        card.pack(fill="both", expand=True, padx=20, pady=18)
+        card.pack(fill="both", expand=True, padx=20, pady=16)
 
-        # Campo: Nombre completo
-        ctk.CTkLabel(
-            card,
-            text="Nombre del cliente",
-            font=("Arial", 16, "bold"),
-            text_color="#2C3E50"
-        ).pack(anchor="w", padx=24, pady=(18, 4))
+        # Nombre completo
+        ctk.CTkLabel(card, text="Nombre del cliente", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", padx=24, pady=(16, 4)
+        )
         self.entry_nombre = ctk.CTkEntry(
-            card,
-            height=42,
-            font=("Arial", 16),
-            corner_radius=8,
-            border_color="#BDC3C7"
+            card, height=44, font=("Arial", 16), corner_radius=10,
+            border_width=2, border_color="#214328", placeholder_text="Nombre completo"
         )
         self.entry_nombre.pack(fill="x", padx=24)
-        self.entry_nombre.insert(0, self.datos_cliente.get("nombre_cliente") or "")
 
-        # Fila: Teléfono + Estatus
+        # Teléfono + Estatus del cliente
         fila_tel_est = ctk.CTkFrame(card, fg_color="transparent")
         fila_tel_est.pack(fill="x", padx=24, pady=(12, 0))
         fila_tel_est.grid_columnconfigure((0, 1), weight=1, uniform="tel_est")
 
         col_tel = ctk.CTkFrame(fila_tel_est, fg_color="transparent")
         col_tel.grid(row=0, column=0, padx=(0, 8), sticky="ew")
-        ctk.CTkLabel(
-            col_tel,
-            text="Teléfono WhatsApp",
-            font=("Arial", 16, "bold"),
-            text_color="#2C3E50"
-        ).pack(anchor="w", pady=(0, 4))
+        ctk.CTkLabel(col_tel, text="Teléfono WhatsApp", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", pady=(0, 4)
+        )
         self.entry_telefono = ctk.CTkEntry(
-            col_tel,
-            height=42,
-            font=("Arial", 16),
-            corner_radius=8,
-            border_color="#BDC3C7"
+            col_tel, height=44, font=("Arial", 16), corner_radius=10,
+            border_width=2, border_color="#214328", placeholder_text="Ej. 4491234567"
         )
         self.entry_telefono.pack(fill="x")
-        self.entry_telefono.insert(0, self.datos_cliente.get("telefono_whatsapp_cliente") or "")
 
         col_est = ctk.CTkFrame(fila_tel_est, fg_color="transparent")
         col_est.grid(row=0, column=1, padx=(8, 0), sticky="ew")
-        ctk.CTkLabel(
+        ctk.CTkLabel(col_est, text="Estatus", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", pady=(0, 4)
+        )
+        self.combo_estado_cli = ComboBuscable(
             col_est,
-            text="Estatus del cliente",
-            font=("Arial", 16, "bold"),
-            text_color="#2C3E50"
-        ).pack(anchor="w", pady=(0, 4))
-        estatus_actual = self.datos_cliente.get("estado_cliente") or "ACTIVO"
-        self.var_estatus = ctk.StringVar(value=estatus_actual)
-        self.menu_estatus = ctk.CTkOptionMenu(
-            col_est,
-            variable=self.var_estatus,
             values=["ACTIVO", "PENDIENTE_REGISTRO", "INACTIVO", "BAJA"],
-            height=42,
-            font=("Arial", 15),
-            dropdown_font=("Arial", 15),
-            fg_color="#F8F9FA",
-            text_color="#2C3E50",
-            button_color="#D5DBDB"
-        )
-        self.menu_estatus.pack(fill="x")
-
-        # Separador visual para dirección vigente
-        separador = ctk.CTkFrame(card, fg_color="#E5E8E8", height=2)
-        separador.pack(fill="x", padx=24, pady=(18, 12))
-
-        ctk.CTkLabel(
-            card,
-            text="Dirección vigente de entrega",
-            font=("Arial", 17, "bold"),
-            text_color="#214328"
-        ).pack(anchor="w", padx=24, pady=(0, 8))
-
-        # Campo: Colonia
-        ctk.CTkLabel(
-            card,
-            text="Colonia",
-            font=("Arial", 16, "bold"),
-            text_color="#2C3E50"
-        ).pack(anchor="w", padx=24, pady=(2, 4))
-
-        nombres_colonias = list(colonias_map.keys())
-        opciones_colonia = ["Sin colonia"] + nombres_colonias if nombres_colonias else ["Sin colonia"]
-        colonia_actual = self.datos_cliente.get("nombre_colonia")
-        valor_inicial_col = colonia_actual if colonia_actual in colonias_map else "Sin colonia"
-
-        self.var_colonia = ctk.StringVar(value=valor_inicial_col)
-        self.menu_colonia = ctk.CTkOptionMenu(
-            card,
-            variable=self.var_colonia,
-            values=opciones_colonia,
-            height=42,
-            font=("Arial", 15),
-            dropdown_font=("Arial", 15),
-            fg_color="#F8F9FA",
-            text_color="#2C3E50",
-            button_color="#D5DBDB"
-        )
-        self.menu_colonia.pack(fill="x", padx=24)
-
-        # Fila: Calle + Número exterior
-        fila_dir = ctk.CTkFrame(card, fg_color="transparent")
-        fila_dir.pack(fill="x", padx=24, pady=(12, 0))
-        fila_dir.grid_columnconfigure(0, weight=3)
-        fila_dir.grid_columnconfigure(1, weight=1)
-
-        col_calle = ctk.CTkFrame(fila_dir, fg_color="transparent")
-        col_calle.grid(row=0, column=0, padx=(0, 8), sticky="ew")
-        ctk.CTkLabel(
-            col_calle,
-            text="Calle",
-            font=("Arial", 16, "bold"),
-            text_color="#2C3E50"
-        ).pack(anchor="w", pady=(0, 4))
-        self.entry_calle = ctk.CTkEntry(
-            col_calle,
-            height=42,
+            height=44,
             font=("Arial", 16),
-            corner_radius=8,
-            border_color="#BDC3C7"
+            dropdown_font=("Arial", 15)
+        )
+        self.combo_estado_cli.pack(fill="x")
+
+        # Estado + Municipio (con búsqueda al escribir)
+        fila_geo1 = ctk.CTkFrame(card, fg_color="transparent")
+        fila_geo1.pack(fill="x", padx=24, pady=(12, 0))
+        fila_geo1.grid_columnconfigure((0, 1), weight=1, uniform="geo1")
+
+        col_ent = ctk.CTkFrame(fila_geo1, fg_color="transparent")
+        col_ent.grid(row=0, column=0, padx=(0, 8), sticky="ew")
+        ctk.CTkLabel(col_ent, text="Estado", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", pady=(0, 4)
+        )
+        self.combo_entidad = ComboBuscable(
+            col_ent,
+            values=["Cargando..."],
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15),
+            command=self._al_cambiar_entidad
+        )
+        self.combo_entidad.pack(fill="x")
+
+        col_mun = ctk.CTkFrame(fila_geo1, fg_color="transparent")
+        col_mun.grid(row=0, column=1, padx=(8, 0), sticky="ew")
+        ctk.CTkLabel(col_mun, text="Municipio / Ciudad", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", pady=(0, 4)
+        )
+        self.combo_municipio = ComboBuscable(
+            col_mun,
+            values=["Cargando..."],
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15),
+            command=self._al_cambiar_municipio
+        )
+        self.combo_municipio.pack(fill="x")
+
+        # Colonia (con búsqueda al escribir)
+        ctk.CTkLabel(card, text="Colonia", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", padx=24, pady=(12, 4)
+        )
+        self.combo_colonia = ComboBuscable(
+            card,
+            values=["Cargando..."],
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15)
+        )
+        self.combo_colonia.pack(fill="x", padx=24)
+
+        # Calle + Núm exterior + Núm interior
+        fila_calle = ctk.CTkFrame(card, fg_color="transparent")
+        fila_calle.pack(fill="x", padx=24, pady=(12, 0))
+        fila_calle.grid_columnconfigure(0, weight=3)
+        fila_calle.grid_columnconfigure(1, weight=1)
+        fila_calle.grid_columnconfigure(2, weight=1)
+
+        c0 = ctk.CTkFrame(fila_calle, fg_color="transparent")
+        c0.grid(row=0, column=0, padx=(0, 6), sticky="ew")
+        ctk.CTkLabel(c0, text="Calle", font=("Arial", 16, "bold"), text_color="#1E293B").pack(anchor="w", pady=(0, 4))
+        self.entry_calle = ctk.CTkEntry(
+            c0, height=44, font=("Arial", 16), corner_radius=10,
+            border_width=2, border_color="#214328", placeholder_text="Nombre de la calle"
         )
         self.entry_calle.pack(fill="x")
-        self.entry_calle.insert(0, self.datos_cliente.get("calle") or "")
 
-        col_num = ctk.CTkFrame(fila_dir, fg_color="transparent")
-        col_num.grid(row=0, column=1, padx=(8, 0), sticky="ew")
-        ctk.CTkLabel(
-            col_num,
-            text="Núm. ext.",
-            font=("Arial", 16, "bold"),
-            text_color="#2C3E50"
-        ).pack(anchor="w", pady=(0, 4))
-        self.entry_num = ctk.CTkEntry(
-            col_num,
-            height=42,
-            font=("Arial", 16),
-            corner_radius=8,
-            border_color="#BDC3C7"
+        c1 = ctk.CTkFrame(fila_calle, fg_color="transparent")
+        c1.grid(row=0, column=1, padx=6, sticky="ew")
+        ctk.CTkLabel(c1, text="Núm. Ext.", font=("Arial", 16, "bold"), text_color="#1E293B").pack(anchor="w", pady=(0, 4))
+        self.entry_num_ext = ctk.CTkEntry(
+            c1, height=44, font=("Arial", 16), corner_radius=10,
+            border_width=2, border_color="#214328", placeholder_text="123"
         )
-        self.entry_num.pack(fill="x")
-        self.entry_num.insert(0, str(self.datos_cliente.get("num_exterior") or ""))
-        self.entry_num.bind("<Return>", lambda _: self.guardar())
+        self.entry_num_ext.pack(fill="x")
 
-        # Mensaje de validación
+        c2 = ctk.CTkFrame(fila_calle, fg_color="transparent")
+        c2.grid(row=0, column=2, padx=(6, 0), sticky="ew")
+        ctk.CTkLabel(c2, text="Núm. Int.", font=("Arial", 16, "bold"), text_color="#1E293B").pack(anchor="w", pady=(0, 4))
+        self.entry_num_int = ctk.CTkEntry(
+            c2, height=44, font=("Arial", 16), corner_radius=10,
+            border_width=2, border_color="#214328", placeholder_text="Opc."
+        )
+        self.entry_num_int.pack(fill="x")
+
+        # Referencias
+        ctk.CTkLabel(card, text="Referencias (opcional)", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", padx=24, pady=(12, 4)
+        )
+        self.entry_ref = ctk.CTkEntry(
+            card, height=44, font=("Arial", 16), corner_radius=10,
+            border_width=2, border_color="#214328", placeholder_text="Color de fachada, entre calles..."
+        )
+        self.entry_ref.pack(fill="x", padx=24)
+
         self.lbl_error = ctk.CTkLabel(
             card,
             text="",
             font=("Arial", 14, "bold"),
             text_color="#C0392B",
-            wraplength=440,
+            wraplength=520,
             justify="center"
         )
-        self.lbl_error.pack(pady=(14, 4), padx=20)
+        self.lbl_error.pack(pady=(10, 4), padx=20)
 
-        # Botones inferiores
         fila_botones = ctk.CTkFrame(card, fg_color="transparent")
-        fila_botones.pack(fill="x", side="bottom", padx=24, pady=(8, 20))
+        fila_botones.pack(fill="x", side="bottom", padx=24, pady=(8, 18))
         fila_botones.grid_columnconfigure((0, 1), weight=1)
 
         ctk.CTkButton(
@@ -211,28 +199,28 @@ class ModalEditarCliente(ctk.CTkToplevel):
             text="Cancelar",
             height=44,
             fg_color="#FFFFFF",
-            text_color="#2C3E50",
-            border_width=1,
-            border_color="#BDC3C7",
+            text_color="#1E293B",
+            border_width=1.5,
+            border_color="#94A3B8",
             hover_color="#E9ECEF",
             font=("Arial", 16, "bold"),
-            corner_radius=8,
+            corner_radius=10,
             command=self.destroy
-        ).grid(row=0, column=0, padx=(0, 6), sticky="ew")
+        ).grid(row=0, column=0, padx=(0, 8), sticky="ew")
 
-        texto_btn_guardar = "Registrar cliente" if self.es_nuevo else "Guardar cambios"
         ctk.CTkButton(
             fila_botones,
-            text=texto_btn_guardar,
+            text="Guardar cliente",
             height=44,
             fg_color="#214328",
             text_color="#FFFFFF",
             hover_color="#18321E",
             font=("Arial", 16, "bold"),
-            corner_radius=8,
+            corner_radius=10,
             command=self.guardar
-        ).grid(row=0, column=1, padx=(6, 0), sticky="ew")
+        ).grid(row=0, column=1, padx=(8, 0), sticky="ew")
 
+        self._cargar_catalogos_y_datos()
         self.after(60, self._centrar_y_enfocar)
 
     def _centrar_y_enfocar(self):
@@ -244,33 +232,97 @@ class ModalEditarCliente(ctk.CTkToplevel):
         self.grab_set()
         self.entry_nombre.focus_set()
 
+    def _cargar_catalogos_y_datos(self):
+        estados = self.db.consultar(
+            "SELECT id_entidad_fede, nombre_entidad_fede FROM entidad_federativa ORDER BY nombre_entidad_fede"
+        )
+        self._estados_map = {e["nombre_entidad_fede"]: e["id_entidad_fede"] for e in estados}
+        nombres_est = list(self._estados_map.keys())
+        self.combo_entidad.configure(values=nombres_est)
+
+        if self._es_nuevo:
+            self.combo_estado_cli.set("ACTIVO")
+            if nombres_est:
+                self.combo_entidad.set(nombres_est[0])
+                self._al_cambiar_entidad(nombres_est[0])
+            return
+
+        d = self.datos
+        self.entry_nombre.insert(0, d.get("nombre_cliente") or "")
+        self.entry_telefono.insert(0, d.get("telefono_whatsapp_cliente") or "")
+        self.combo_estado_cli.set(d.get("estado_cliente") or "ACTIVO")
+        self.entry_calle.insert(0, d.get("calle") or "")
+        self.entry_num_ext.insert(0, d.get("num_exterior") or "")
+        self.entry_num_int.insert(0, d.get("num_interior") or "")
+        self.entry_ref.insert(0, d.get("referencias") or "")
+
+        ent_actual = d.get("nombre_entidad_fede")
+        if ent_actual and ent_actual in self._estados_map:
+            self.combo_entidad.set(ent_actual)
+            self._al_cambiar_entidad(ent_actual, mun_pre=d.get("nombre_municipio"), col_pre=d.get("nombre_colonia"))
+        elif nombres_est:
+            self.combo_entidad.set(nombres_est[0])
+            self._al_cambiar_entidad(nombres_est[0])
+
+    def _al_cambiar_entidad(self, nombre_ent, mun_pre=None, col_pre=None):
+        id_ent = self._estados_map.get(nombre_ent)
+        if not id_ent:
+            return
+        muns = self.db.consultar(
+            "SELECT id_municipio, nombre_municipio FROM municipio WHERE id_entidad_fede = %s ORDER BY nombre_municipio",
+            (id_ent,)
+        )
+        self._municipios_map = {m["nombre_municipio"]: m["id_municipio"] for m in muns}
+        nombres_mun = list(self._municipios_map.keys())
+        self.combo_municipio.configure(values=nombres_mun)
+
+        elegido = mun_pre if (mun_pre and mun_pre in self._municipios_map) else (nombres_mun[0] if nombres_mun else "")
+        self.combo_municipio.set(elegido)
+        if elegido:
+            self._al_cambiar_municipio(elegido, col_pre=col_pre)
+        else:
+            self._colonias_map.clear()
+            self.combo_colonia.configure(values=[])
+            self.combo_colonia.set("")
+
+    def _al_cambiar_municipio(self, nombre_mun, col_pre=None):
+        id_mun = self._municipios_map.get(nombre_mun)
+        if not id_mun:
+            return
+        cols = self.db.consultar(
+            "SELECT id_colonia, nombre_colonia FROM colonia WHERE id_municipio = %s ORDER BY nombre_colonia",
+            (id_mun,)
+        )
+        self._colonias_map = {c["nombre_colonia"]: c["id_colonia"] for c in cols}
+        nombres_col = list(self._colonias_map.keys())
+        self.combo_colonia.configure(values=nombres_col)
+
+        elegida = col_pre if (col_pre and col_pre in self._colonias_map) else (nombres_col[0] if nombres_col else "")
+        self.combo_colonia.set(elegida)
+
     def guardar(self):
         nombre = self.entry_nombre.get().strip()
         telefono = self.entry_telefono.get().strip()
-        estatus = self.var_estatus.get()
-        colonia_sel = self.var_colonia.get()
+        estado_cli = self.combo_estado_cli.get().strip() or "ACTIVO"
+        nombre_col = self.combo_colonia.get().strip()
+        id_colonia = self._colonias_map.get(nombre_col)
         calle = self.entry_calle.get().strip()
-        num_ext = self.entry_num.get().strip()
+        num_ext = self.entry_num_ext.get().strip()
+        num_int = self.entry_num_int.get().strip() or None
+        referencias = self.entry_ref.get().strip() or None
 
         if not nombre:
-            self.lbl_error.configure(text="El nombre del cliente no puede quedar vacío.")
+            self.lbl_error.configure(text="Escribe el nombre completo del cliente.")
             return
-
         if not telefono:
-            self.lbl_error.configure(text="El teléfono de WhatsApp no puede quedar vacío.")
+            self.lbl_error.configure(text="Escribe el número de teléfono del cliente.")
             return
-
-        tiene_datos_dir = bool(calle or num_ext or colonia_sel != "Sin colonia")
-        if tiene_datos_dir:
-            if colonia_sel == "Sin colonia" or colonia_sel not in self.colonias_map:
-                self.lbl_error.configure(text="Selecciona una colonia válida para la dirección.")
-                return
-            if not calle:
-                self.lbl_error.configure(text="Escribe el nombre de la calle.")
-                return
-            if not num_ext:
-                self.lbl_error.configure(text="Escribe el número exterior (o 'S/N').")
-                return
+        if not id_colonia:
+            self.lbl_error.configure(text="Selecciona una colonia válida de la lista.")
+            return
+        if not calle or not num_ext:
+            self.lbl_error.configure(text="Escribe la calle y el número exterior.")
+            return
 
         conexion = self.db.conectar()
         if not conexion:
@@ -279,13 +331,8 @@ class ModalEditarCliente(ctk.CTkToplevel):
 
         cursor = conexion.cursor()
         try:
-            if self.es_nuevo:
-                id_suc = self.id_sucursal
-                if not id_suc:
-                    cursor.execute("SELECT id_sucursal FROM sucursal ORDER BY id_sucursal ASC LIMIT 1")
-                    fila_suc = cursor.fetchone()
-                    id_suc = fila_suc[0] if fila_suc else 1
-
+            if self._es_nuevo:
+                id_suc = self.id_sucursal or 1
                 cursor.execute(
                     """
                     INSERT INTO cliente (
@@ -293,31 +340,23 @@ class ModalEditarCliente(ctk.CTkToplevel):
                     )
                     VALUES (%s, %s, %s, %s)
                     """,
-                    (id_suc, nombre, telefono, estatus)
+                    (id_suc, nombre, telefono, estado_cli)
                 )
                 id_cliente = cursor.lastrowid
-
-                if tiene_datos_dir:
-                    id_colonia = self.colonias_map[colonia_sel]
-                    cursor.execute(
-                        """
-                        INSERT INTO direccion (
-                            id_cliente, id_colonia, calle, num_exterior, direccion_recurrente_cliente
-                        )
-                        VALUES (%s, %s, %s, %s, 1)
-                        """,
-                        (id_cliente, id_colonia, calle, num_ext)
+                cursor.execute(
+                    """
+                    INSERT INTO direccion (
+                        id_cliente, id_colonia, calle, num_exterior,
+                        num_interior, referencias, direccion_recurrente_cliente
                     )
-
-                conexion.commit()
-                self.destroy()
-                self.al_guardar()
-                messagebox.showinfo(
-                    "Cliente registrado",
-                    f"El cliente {nombre} se registró correctamente."
+                    VALUES (%s, %s, %s, %s, %s, %s, 1)
+                    """,
+                    (id_cliente, id_colonia, calle, num_ext, num_int, referencias)
                 )
+                msg = f"El cliente '{nombre}' se registró correctamente."
             else:
-                id_cliente = self.datos_cliente["id_cliente"]
+                id_cliente = self.datos["id_cliente"]
+                id_direccion = self.datos.get("id_direccion")
                 cursor.execute(
                     """
                     UPDATE cliente
@@ -326,47 +365,41 @@ class ModalEditarCliente(ctk.CTkToplevel):
                         estado_cliente = %s
                     WHERE id_cliente = %s
                     """,
-                    (nombre, telefono, estatus, id_cliente)
+                    (nombre, telefono, estado_cli, id_cliente)
                 )
-
-                if tiene_datos_dir:
-                    id_colonia = self.colonias_map[colonia_sel]
-                    id_direccion = self.datos_cliente.get("id_direccion")
-                    if id_direccion:
-                        cursor.execute(
-                            """
-                            UPDATE direccion
-                            SET calle = %s,
-                                num_exterior = %s,
-                                id_colonia = %s
-                            WHERE id_direccion = %s
-                            """,
-                            (calle, num_ext, id_colonia, id_direccion)
+                if id_direccion:
+                    cursor.execute(
+                        """
+                        UPDATE direccion
+                        SET id_colonia = %s,
+                            calle = %s,
+                            num_exterior = %s,
+                            num_interior = %s,
+                            referencias = %s
+                        WHERE id_direccion = %s
+                        """,
+                        (id_colonia, calle, num_ext, num_int, referencias, id_direccion)
+                    )
+                else:
+                    cursor.execute(
+                        """
+                        INSERT INTO direccion (
+                            id_cliente, id_colonia, calle, num_exterior,
+                            num_interior, referencias, direccion_recurrente_cliente
                         )
-                    else:
-                        cursor.execute(
-                            """
-                            INSERT INTO direccion (
-                                id_cliente, id_colonia, calle, num_exterior, direccion_recurrente_cliente
-                            )
-                            VALUES (%s, %s, %s, %s, 1)
-                            """,
-                            (id_cliente, id_colonia, calle, num_ext)
-                        )
+                        VALUES (%s, %s, %s, %s, %s, %s, 1)
+                        """,
+                        (id_cliente, id_colonia, calle, num_ext, num_int, referencias)
+                    )
+                msg = f"Los datos de '{nombre}' se actualizaron correctamente."
 
-                conexion.commit()
-                self.destroy()
-                self.al_guardar()
-                messagebox.showinfo(
-                    "Cliente actualizado",
-                    f"Los datos de {nombre} se guardaron correctamente."
-                )
+            conexion.commit()
+            self.destroy()
+            self.al_guardar()
+            messagebox.showinfo("Guardado exitoso", msg)
         except Exception as e:
             conexion.rollback()
-            if "Duplicate entry" in str(e):
-                self.lbl_error.configure(text="Ya existe un cliente registrado con ese teléfono.")
-            else:
-                self.lbl_error.configure(text=f"Error al guardar en MySQL: {e}")
+            self.lbl_error.configure(text=f"Error al guardar en MySQL: {e}")
         finally:
             cursor.close()
             conexion.close()
@@ -377,165 +410,188 @@ class ClientesView(ctk.CTkFrame):
         super().__init__(parent, fg_color="transparent")
         self.controller = controller
         self._clientes_cache = {}
-        self._colonias_map = {}
         self._modal_editar = None
 
-        # Barra superior
+        # Barra superior verde
         header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=88)
         header.pack(fill="x", side="top")
 
-        img_icono = Image.open("/home/jayb/Documentos/GitHub/alfa-Gas-FAAIR/alfaGasIcono.png")
-        self.icono_alfa = ctk.CTkImage(light_image=img_icono, dark_image=img_icono, size=(209, 71.33))
-
-        ctk.CTkLabel(
-            header,
-            image=self.icono_alfa,
-            text="   Clientes y predicciones",
-            compound="left",
-            font=("Arial", 28, "bold"),
-            text_color="#FFFFFF"
-        ).pack(side="left", padx=35, pady=22)
+        ruta_icono = os.path.join(os.path.dirname(os.path.abspath(__file__)), "alfaGasIcono.png")
+        if os.path.exists(ruta_icono):
+            img_icono = Image.open(ruta_icono)
+            self.icono_alfa = ctk.CTkImage(light_image=img_icono, dark_image=img_icono, size=(209, 71))
+            ctk.CTkLabel(
+                header,
+                image=self.icono_alfa,
+                text="   Clientes y predicciones",
+                compound="left",
+                font=("Arial", 28, "bold"),
+                text_color="#FFFFFF"
+            ).pack(side="left", padx=35, pady=18)
+        else:
+            ctk.CTkLabel(
+                header,
+                text="🔥 ALFA GAS      Clientes y predicciones",
+                font=("Arial", 28, "bold"),
+                text_color="#FFFFFF"
+            ).pack(side="left", padx=35, pady=22)
 
         ctk.CTkButton(
             header,
-            text="Regresar a inicio 🏠",
+            text="Menú 🏠",
             fg_color="#F8F9FA",
             text_color="#214328",
             hover_color="#E2E6EA",
-            font=("Arial", 16, "bold"),
-            height=42,
-            corner_radius=20,
+            font=("Arial", 20, "bold"),
+            width=165,
+            height=52,
+            corner_radius=24,
             command=lambda: self.controller.mostrar_pantalla("menu")
         ).pack(side="right", padx=35)
 
-        self.lbl_admin = ctk.CTkLabel(header, text="", font=("Arial", 16, "bold"), text_color="#FFFFFF")
-        self.lbl_admin.pack(side="right", padx=12)
+        self.lbl_admin = ctk.CTkLabel(
+            header,
+            text="",
+            font=("Arial", 22, "bold"),
+            text_color="#FFFFFF"
+        )
+        self.lbl_admin.pack(side="right", padx=16)
 
         # Contenedor blanco principal
         main_frame = ctk.CTkFrame(self, fg_color="#FFFFFF", corner_radius=15)
         main_frame.pack(fill="both", expand=True, padx=20, pady=20)
 
-        # Fila 1: Estatus, historial, búsqueda y nuevo cliente
-        top_bar = ctk.CTkFrame(main_frame, fg_color="transparent")
-        top_bar.pack(fill="x", padx=20, pady=(20, 8))
-
-        ctk.CTkLabel(
-            top_bar,
-            text="Filtros:",
-            font=("Arial", 17, "bold"),
-            text_color="#2C3E50"
-        ).pack(side="left", padx=(0, 12))
-
-        estilo_combo = {
-            "height": 44,
-            "font": ("Arial", 16),
-            "dropdown_font": ("Arial", 16),
-            "fg_color": "#F8F9FA",
-            "text_color": "#2C3E50",
-            "button_color": "#D5DBDB",
-        }
-
-        self.var_estado_cli = ctk.StringVar(value="Todos")
-        self.menu_estado = ctk.CTkOptionMenu(
-            top_bar,
-            variable=self.var_estado_cli,
-            values=["Todos", "ACTIVO", "PENDIENTE_REGISTRO", "INACTIVO", "BAJA"],
-            width=215,
-            command=lambda _: self.cargar_datos(),
-            **estilo_combo
+        # Panel uniforme de filtros y acciones
+        panel_filtros = ctk.CTkFrame(
+            main_frame,
+            fg_color="#EEF4F0",
+            border_width=1.5,
+            border_color="#B8CEBE",
+            corner_radius=12
         )
-        self.menu_estado.pack(side="left", padx=(0, 10))
+        panel_filtros.pack(fill="x", padx=20, pady=(18, 10))
 
-        self.var_historial = ctk.StringVar(value="Historial: Todos")
-        self.menu_historial = ctk.CTkOptionMenu(
-            top_bar,
-            variable=self.var_historial,
+        # Fila 1: 4 filtros desplegables buscables proporcionales
+        fila1 = ctk.CTkFrame(panel_filtros, fg_color="transparent")
+        fila1.pack(fill="x", padx=14, pady=(12, 6))
+        fila1.grid_columnconfigure((0, 1, 2, 3), weight=1, uniform="cli_f1")
+
+        self.combo_estado_cli = ComboBuscable(
+            fila1,
+            values=["Estatus: Todos", "ACTIVO", "PENDIENTE_REGISTRO", "INACTIVO", "BAJA"],
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15),
+            command=lambda _: self.cargar_datos()
+        )
+        self.combo_estado_cli.grid(row=0, column=0, padx=(0, 6), sticky="ew")
+
+        self.combo_historial = ComboBuscable(
+            fila1,
             values=["Historial: Todos", "Con predicción", "Sin historial"],
-            width=205,
-            command=lambda _: self.cargar_datos(),
-            **estilo_combo
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15),
+            command=lambda _: self.cargar_datos()
         )
-        self.menu_historial.pack(side="left", padx=(0, 10))
+        self.combo_historial.grid(row=0, column=1, padx=6, sticky="ew")
+
+        self.combo_entidad = ComboBuscable(
+            fila1,
+            values=["Estado: Todos"],
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15),
+            command=self._al_cambiar_entidad_filtro
+        )
+        self.combo_entidad.grid(row=0, column=2, padx=6, sticky="ew")
+
+        self.combo_municipio = ComboBuscable(
+            fila1,
+            values=["Ciudad: Todas"],
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15),
+            command=self._al_cambiar_municipio_filtro
+        )
+        self.combo_municipio.grid(row=0, column=3, padx=(6, 0), sticky="ew")
+
+        # Fila 2: Colonia, Calle, Buscador, Limpiar y Nuevo cliente
+        fila2 = ctk.CTkFrame(panel_filtros, fg_color="transparent")
+        fila2.pack(fill="x", padx=14, pady=(6, 12))
+        fila2.grid_columnconfigure(0, weight=2, uniform="cli_f2")
+        fila2.grid_columnconfigure(1, weight=2, uniform="cli_f2")
+        fila2.grid_columnconfigure(2, weight=3)
+
+        self.combo_colonia = ComboBuscable(
+            fila2,
+            values=["Colonia: Todas"],
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15),
+            command=self._al_cambiar_colonia_filtro
+        )
+        self.combo_colonia.grid(row=0, column=0, padx=(0, 6), sticky="ew")
+
+        self.combo_calle = ComboBuscable(
+            fila2,
+            values=["Calle: Todas"],
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15),
+            command=lambda _: self.cargar_datos()
+        )
+        self.combo_calle.grid(row=0, column=1, padx=6, sticky="ew")
+
+        self.entry_buscar = ctk.CTkEntry(
+            fila2,
+            placeholder_text="🔍 Buscar nombre o teléfono...",
+            height=44,
+            font=("Arial", 16),
+            fg_color="#FFFFFF",
+            text_color="#111827",
+            border_width=2,
+            border_color="#214328",
+            corner_radius=10
+        )
+        self.entry_buscar.grid(row=0, column=2, padx=6, sticky="ew")
+        self.entry_buscar.bind("<KeyRelease>", lambda _: self.cargar_datos())
 
         ctk.CTkButton(
-            top_bar,
+            fila2,
+            text="🔄 Limpiar",
+            width=110,
+            height=44,
+            fg_color="#F5CBA7",
+            hover_color="#F0B27A",
+            text_color="#1E293B",
+            font=("Arial", 16, "bold"),
+            corner_radius=10,
+            command=self.limpiar_filtros
+        ).grid(row=0, column=3, padx=6)
+
+        ctk.CTkButton(
+            fila2,
             text="➕ Nuevo cliente",
+            width=165,
+            height=44,
             fg_color="#214328",
             hover_color="#18321E",
             text_color="#FFFFFF",
             font=("Arial", 16, "bold"),
-            height=44,
             corner_radius=10,
-            command=self._abrir_modal_nuevo
-        ).pack(side="right", padx=(12, 0))
+            command=self._abrir_nuevo_cliente
+        ).grid(row=0, column=4, padx=(6, 0))
 
-        self.entry_buscar = ctk.CTkEntry(
-            top_bar,
-            placeholder_text="🔍 Buscar por nombre o teléfono...",
-            width=280,
-            height=44,
-            font=("Arial", 16),
-            corner_radius=22
-        )
-        self.entry_buscar.pack(side="right")
-        self.entry_buscar.bind("<KeyRelease>", lambda _: self.cargar_datos())
-
-        # Fila 2: Filtros geográficos (Estado, Ciudad, Colonia, Calle)
-        filtros_geo = ctk.CTkFrame(main_frame, fg_color="transparent")
-        filtros_geo.pack(fill="x", padx=20, pady=(0, 8))
-
-        self.var_entidad = ctk.StringVar(value="Estado: Todos")
-        self.menu_entidad = ctk.CTkOptionMenu(
-            filtros_geo,
-            variable=self.var_entidad,
-            values=["Estado: Todos"],
-            width=205,
-            command=self._al_cambiar_entidad,
-            **estilo_combo
-        )
-        self.menu_entidad.pack(side="left", padx=(0, 10))
-
-        self.var_municipio = ctk.StringVar(value="Ciudad: Todos")
-        self.menu_municipio = ctk.CTkOptionMenu(
-            filtros_geo,
-            variable=self.var_municipio,
-            values=["Municipio: Todos"],
-            width=215,
-            command=self._al_cambiar_municipio,
-            **estilo_combo
-        )
-        self.menu_municipio.pack(side="left", padx=(0, 10))
-
-        self.var_colonia = ctk.StringVar(value="Todas las colonias")
-        self.menu_colonia = ctk.CTkOptionMenu(
-            filtros_geo,
-            variable=self.var_colonia,
-            values=["Todas las colonias"],
-            width=230,
-            command=self._al_cambiar_colonia,
-            **estilo_combo
-        )
-        self.menu_colonia.pack(side="left", padx=(0, 10))
-
-        self.var_calle = ctk.StringVar(value="Calle: Todas")
-        self.menu_calle = ctk.CTkOptionMenu(
-            filtros_geo,
-            variable=self.var_calle,
-            values=["Calle: Todas"],
-            width=220,
-            command=lambda _: self.cargar_datos(),
-            **estilo_combo
-        )
-        self.menu_calle.pack(side="left")
-
-        # Contenedor de tabla con barras de desplazamiento
+        # Contenedor de tabla
         tabla_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
-        tabla_frame.pack(fill="both", expand=True, padx=20, pady=15)
+        tabla_frame.pack(fill="both", expand=True, padx=20, pady=(6, 18))
 
         scroll_y = ttk.Scrollbar(tabla_frame, orient="vertical")
         scroll_x = ttk.Scrollbar(tabla_frame, orient="horizontal")
 
-        columnas = ("id", "nombre", "telefono", "direccion", "frecuencia", "ultima", "proxima", "estatus", "editar")
+        columnas = ("id", "nombre", "telefono", "direccion", "frecuencia", "ultima", "proxima", "estatus", "accion")
+        self._col_editar_id = f"#{len(columnas)}"
         self.tabla = ttk.Treeview(
             tabla_frame,
             columns=columnas,
@@ -548,221 +604,171 @@ class ClientesView(ctk.CTkFrame):
 
         encabezados = [
             "ID", "Nombre del cliente", "Teléfono", "Dirección vigente",
-            "Frecuencia", "Último pedido", "Próximo estimado", "Estatus", "Editar"
+            "Frecuencia", "Último pedido", "Próximo estimado", "Estatus", "Acción"
         ]
-        anchos = [65, 210, 140, 280, 130, 145, 175, 205, 115]
+        anchos = [65, 210, 135, 275, 130, 140, 160, 195, 115]
         for col, texto, ancho in zip(columnas, encabezados, anchos):
             self.tabla.heading(col, text=texto)
             self.tabla.column(col, anchor="center", width=ancho, minwidth=ancho)
 
-        self.tabla.bind("<ButtonRelease-1>", self._al_hacer_clic_tabla)
-        self.tabla.bind("<Motion>", self._al_mover_mouse_tabla)
+        self.tabla.bind("<ButtonRelease-1>", self._al_clic_tabla)
         self.tabla.bind("<Double-1>", self._al_doble_clic_tabla)
+        self.tabla.bind("<Motion>", self._al_mover_mouse_tabla)
 
         scroll_y.pack(side="right", fill="y")
         scroll_x.pack(side="bottom", fill="x")
         self.tabla.pack(side="left", fill="both", expand=True)
 
-    def _es_columna_editar(self, event):
-        if self.tabla.identify_region(event.x, event.y) != "cell":
-            return False
-        col_id = self.tabla.identify_column(event.x)
-        if not col_id or not col_id.startswith("#"):
-            return False
-        indice = int(col_id[1:]) - 1
-        columnas = self.tabla["columns"]
-        return 0 <= indice < len(columnas) and columnas[indice] == "editar"
+        TooltipTabla(self.tabla, ["direccion"])
 
     def _al_mover_mouse_tabla(self, event):
-        if self._es_columna_editar(event) and self.tabla.identify_row(event.y):
+        region = self.tabla.identify_region(event.x, event.y)
+        col = self.tabla.identify_column(event.x)
+        if region == "cell" and col == self._col_editar_id:
             self.tabla.configure(cursor="hand2")
         else:
             self.tabla.configure(cursor="")
 
-    def _al_hacer_clic_tabla(self, event):
-        if not self._es_columna_editar(event):
+    def _al_clic_tabla(self, event):
+        region = self.tabla.identify_region(event.x, event.y)
+        if region != "cell":
             return
-        row_id = self.tabla.identify_row(event.y)
-        if row_id:
-            self.tabla.selection_set(row_id)
-            self._abrir_modal_por_id(row_id)
+        col = self.tabla.identify_column(event.x)
+        if col == self._col_editar_id:
+            iid = self.tabla.identify_row(event.y)
+            if iid:
+                self._abrir_editar_cliente(iid)
 
-    def _al_doble_clic_tabla(self, _event):
-        seleccion = self.tabla.selection()
-        if seleccion:
-            self._abrir_modal_por_id(seleccion[0])
-
-    def _abrir_modal_nuevo(self):
-        if self._modal_editar is not None and self._modal_editar.winfo_exists():
-            self._modal_editar.focus()
+    def _al_doble_clic_tabla(self, event):
+        if self.tabla.identify_region(event.x, event.y) != "cell":
             return
+        iid = self.tabla.identify_row(event.y)
+        if iid:
+            self._abrir_editar_cliente(iid)
 
-        self._modal_editar = ModalEditarCliente(
-            self,
-            db=self.controller.db,
-            datos_cliente=None,
-            colonias_map=self._colonias_map,
-            al_guardar=self.cargar_datos,
-            id_sucursal=self.controller.id_sucursal_actual
-        )
-
-    def _abrir_modal_por_id(self, id_cliente_str):
-        if self._modal_editar is not None and self._modal_editar.winfo_exists():
-            self._modal_editar.focus()
-            return
-
-        datos_cliente = self._clientes_cache.get(id_cliente_str)
-        if not datos_cliente:
-            return
-
-        self._modal_editar = ModalEditarCliente(
-            self,
-            db=self.controller.db,
-            datos_cliente=datos_cliente,
-            colonias_map=self._colonias_map,
-            al_guardar=self.cargar_datos,
-            id_sucursal=self.controller.id_sucursal_actual
-        )
-
-    def _cargar_colonias(self):
-        filas = self.controller.db.consultar(
-            "SELECT MIN(id_colonia) AS id_colonia, nombre_colonia FROM colonia GROUP BY nombre_colonia ORDER BY nombre_colonia"
-        )
-        self._colonias_map = {f["nombre_colonia"]: f["id_colonia"] for f in filas}
-
-    def _cargar_opciones_filtros(self):
-        self._cargar_colonias()
+    def _cargar_filtros_zona(self):
         estados = self.controller.db.consultar(
-            "SELECT nombre_entidad_fede FROM entidad_federativa ORDER BY nombre_entidad_fede"
+            "SELECT DISTINCT nombre_entidad_fede FROM entidad_federativa ORDER BY nombre_entidad_fede"
         )
-        lista_estados = ["Estado: Todos"] + [r["nombre_entidad_fede"] for r in estados]
-        self.menu_entidad.configure(values=lista_estados)
-        if self.var_entidad.get() not in lista_estados:
-            self.var_entidad.set("Estado: Todos")
+        self.combo_entidad.configure(values=["Estado: Todos"] + [e["nombre_entidad_fede"] for e in estados])
+        self._actualizar_municipios_filtro()
+        self._actualizar_colonias_filtro()
+        self._actualizar_calles_filtro()
 
-        self._recargar_municipios()
-        self._recargar_colonias()
-        self._recargar_calles()
+    def _al_cambiar_entidad_filtro(self, _val):
+        self.combo_municipio.set("Ciudad: Todas")
+        self.combo_colonia.set("Colonia: Todas")
+        self.combo_calle.set("Calle: Todas")
+        self._actualizar_municipios_filtro()
+        self._actualizar_colonias_filtro()
+        self._actualizar_calles_filtro()
+        self.cargar_datos()
 
-    def _recargar_municipios(self):
-        entidad = self.var_entidad.get()
-        if entidad != "Estado: Todos":
+    def _al_cambiar_municipio_filtro(self, _val):
+        self.combo_colonia.set("Colonia: Todas")
+        self.combo_calle.set("Calle: Todas")
+        self._actualizar_colonias_filtro()
+        self._actualizar_calles_filtro()
+        self.cargar_datos()
+
+    def _al_cambiar_colonia_filtro(self, _val):
+        self.combo_calle.set("Calle: Todas")
+        self._actualizar_calles_filtro()
+        self.cargar_datos()
+
+    def _actualizar_municipios_filtro(self):
+        ent = self.combo_entidad.get()
+        if ent and ent != "Estado: Todos":
             filas = self.controller.db.consultar(
                 """
-                SELECT m.nombre_municipio
+                SELECT DISTINCT m.nombre_municipio
                 FROM municipio m
-                JOIN entidad_federativa ef ON m.id_entidad_fede = ef.id_entidad_fede
+                JOIN entidad_federativa ef ON ef.id_entidad_fede = m.id_entidad_fede
                 WHERE ef.nombre_entidad_fede = %s
                 ORDER BY m.nombre_municipio
                 """,
-                (entidad,)
+                (ent,)
             )
         else:
-            filas = self.controller.db.consultar(
-                "SELECT nombre_municipio FROM municipio ORDER BY nombre_municipio"
-            )
-        lista = ["Municipio: Todos"] + [r["nombre_municipio"] for r in filas]
-        self.menu_municipio.configure(values=lista)
-        if self.var_municipio.get() not in lista:
-            self.var_municipio.set("Municipio: Todos")
+            filas = self.controller.db.consultar("SELECT DISTINCT nombre_municipio FROM municipio ORDER BY nombre_municipio")
+        self.combo_municipio.configure(values=["Ciudad: Todas"] + [f["nombre_municipio"] for f in filas])
 
-    def _recargar_colonias(self):
-        municipio = self.var_municipio.get()
-        entidad = self.var_entidad.get()
-        if municipio != "Municipio: Todos":
+    def _actualizar_colonias_filtro(self):
+        mun = self.combo_municipio.get()
+        if mun and mun != "Ciudad: Todas":
             filas = self.controller.db.consultar(
                 """
                 SELECT DISTINCT col.nombre_colonia
                 FROM colonia col
-                JOIN municipio m ON col.id_municipio = m.id_municipio
+                JOIN municipio m ON m.id_municipio = col.id_municipio
                 WHERE m.nombre_municipio = %s
                 ORDER BY col.nombre_colonia
                 """,
-                (municipio,)
+                (mun,)
             )
-        elif entidad != "Estado: Todos":
+        else:
+            filas = self.controller.db.consultar("SELECT DISTINCT nombre_colonia FROM colonia ORDER BY nombre_colonia")
+        self.combo_colonia.configure(values=["Colonia: Todas"] + [f["nombre_colonia"] for f in filas])
+
+    def _actualizar_calles_filtro(self):
+        col = self.combo_colonia.get()
+        if col and col != "Colonia: Todas":
             filas = self.controller.db.consultar(
                 """
-                SELECT DISTINCT col.nombre_colonia
-                FROM colonia col
-                JOIN municipio m ON col.id_municipio = m.id_municipio
-                JOIN entidad_federativa ef ON m.id_entidad_fede = ef.id_entidad_fede
-                WHERE ef.nombre_entidad_fede = %s
-                ORDER BY col.nombre_colonia
+                SELECT DISTINCT d.calle
+                FROM direccion d
+                JOIN colonia c ON c.id_colonia = d.id_colonia
+                WHERE c.nombre_colonia = %s AND d.calle IS NOT NULL AND d.calle <> ''
+                ORDER BY d.calle
                 """,
-                (entidad,)
+                (col,)
             )
         else:
             filas = self.controller.db.consultar(
-                "SELECT DISTINCT nombre_colonia FROM colonia ORDER BY nombre_colonia"
+                "SELECT DISTINCT calle FROM direccion WHERE calle IS NOT NULL AND calle <> '' ORDER BY calle"
             )
-        lista = ["Todas las colonias"] + [r["nombre_colonia"] for r in filas]
-        self.menu_colonia.configure(values=lista)
-        if self.var_colonia.get() not in lista:
-            self.var_colonia.set("Todas las colonias")
+        self.combo_calle.configure(values=["Calle: Todas"] + [f["calle"] for f in filas])
 
-    def _recargar_calles(self):
-        colonia = self.var_colonia.get()
-        municipio = self.var_municipio.get()
-        entidad = self.var_entidad.get()
-        if colonia != "Todas las colonias":
-            filas = self.controller.db.consultar(
-                """
-                SELECT DISTINCT d.calle
-                FROM direccion d
-                JOIN colonia col ON d.id_colonia = col.id_colonia
-                WHERE col.nombre_colonia = %s AND d.direccion_recurrente_cliente = 1
-                ORDER BY d.calle
-                """,
-                (colonia,)
-            )
-        elif municipio != "Municipio: Todos":
-            filas = self.controller.db.consultar(
-                """
-                SELECT DISTINCT d.calle
-                FROM direccion d
-                JOIN colonia col ON d.id_colonia = col.id_colonia
-                JOIN municipio m ON col.id_municipio = m.id_municipio
-                WHERE m.nombre_municipio = %s AND d.direccion_recurrente_cliente = 1
-                ORDER BY d.calle
-                """,
-                (municipio,)
-            )
-        elif entidad != "Estado: Todos":
-            filas = self.controller.db.consultar(
-                """
-                SELECT DISTINCT d.calle
-                FROM direccion d
-                JOIN colonia col ON d.id_colonia = col.id_colonia
-                JOIN municipio m ON col.id_municipio = m.id_municipio
-                JOIN entidad_federativa ef ON m.id_entidad_fede = ef.id_entidad_fede
-                WHERE ef.nombre_entidad_fede = %s AND d.direccion_recurrente_cliente = 1
-                ORDER BY d.calle
-                """,
-                (entidad,)
-            )
-        else:
-            filas = self.controller.db.consultar(
-                "SELECT DISTINCT calle FROM direccion WHERE direccion_recurrente_cliente = 1 ORDER BY calle"
-            )
-        lista = ["Calle: Todas"] + [r["calle"] for r in filas]
-        self.menu_calle.configure(values=lista)
-        if self.var_calle.get() not in lista:
-            self.var_calle.set("Calle: Todas")
-
-    def _al_cambiar_entidad(self, _):
-        self._recargar_municipios()
-        self._recargar_colonias()
-        self._recargar_calles()
+    def limpiar_filtros(self):
+        self.combo_estado_cli.set("Estatus: Todos")
+        self.combo_historial.set("Historial: Todos")
+        self.combo_entidad.set("Estado: Todos")
+        self.combo_municipio.set("Ciudad: Todas")
+        self.combo_colonia.set("Colonia: Todas")
+        self.combo_calle.set("Calle: Todas")
+        self.entry_buscar.delete(0, "end")
+        self._cargar_filtros_zona()
         self.cargar_datos()
 
-    def _al_cambiar_municipio(self, _):
-        self._recargar_colonias()
-        self._recargar_calles()
-        self.cargar_datos()
+    def _abrir_nuevo_cliente(self):
+        if self._modal_editar is not None and self._modal_editar.winfo_exists():
+            self._modal_editar.focus()
+            return
+        self._modal_editar = ModalEditarCliente(
+            self,
+            db=self.controller.db,
+            id_sucursal=self.controller.id_sucursal_actual,
+            datos_cliente=None,
+            al_guardar=self._tras_guardar_cliente
+        )
 
-    def _al_cambiar_colonia(self, _):
-        self._recargar_calles()
+    def _abrir_editar_cliente(self, iid):
+        datos = self._clientes_cache.get(iid)
+        if not datos:
+            return
+        if self._modal_editar is not None and self._modal_editar.winfo_exists():
+            self._modal_editar.focus()
+            return
+        self._modal_editar = ModalEditarCliente(
+            self,
+            db=self.controller.db,
+            id_sucursal=self.controller.id_sucursal_actual,
+            datos_cliente=datos,
+            al_guardar=self._tras_guardar_cliente
+        )
+
+    def _tras_guardar_cliente(self):
+        self._actualizar_calles_filtro()
         self.cargar_datos()
 
     def cargar_datos(self):
@@ -777,34 +783,34 @@ class ClientesView(ctk.CTkFrame):
             condiciones.append("c.id_sucursal = %s")
             params.append(self.controller.id_sucursal_actual)
 
-        estado_sel = self.var_estado_cli.get()
-        if estado_sel != "Todos":
+        estado_sel = self.combo_estado_cli.get()
+        if estado_sel and estado_sel != "Estatus: Todos":
             condiciones.append("c.estado_cliente = %s")
             params.append(estado_sel)
 
-        historial_sel = self.var_historial.get()
-        if historial_sel == "Con predicción":
+        hist_sel = self.combo_historial.get()
+        if hist_sel == "Con predicción":
             condiciones.append("p.promedio_dias_consumo IS NOT NULL")
-        elif historial_sel == "Sin historial":
+        elif hist_sel == "Sin historial":
             condiciones.append("p.promedio_dias_consumo IS NULL")
 
-        entidad_sel = self.var_entidad.get()
-        if entidad_sel != "Estado: Todos":
+        ent_sel = self.combo_entidad.get()
+        if ent_sel and ent_sel != "Estado: Todos":
             condiciones.append("ef.nombre_entidad_fede = %s")
-            params.append(entidad_sel)
+            params.append(ent_sel)
 
-        municipio_sel = self.var_municipio.get()
-        if municipio_sel != "Municipio: Todos":
+        mun_sel = self.combo_municipio.get()
+        if mun_sel and mun_sel != "Ciudad: Todas":
             condiciones.append("m.nombre_municipio = %s")
-            params.append(municipio_sel)
+            params.append(mun_sel)
 
-        colonia_sel = self.var_colonia.get()
-        if colonia_sel != "Todas las colonias":
+        col_sel = self.combo_colonia.get()
+        if col_sel and col_sel != "Colonia: Todas":
             condiciones.append("col.nombre_colonia = %s")
-            params.append(colonia_sel)
+            params.append(col_sel)
 
-        calle_sel = self.var_calle.get()
-        if calle_sel != "Calle: Todas":
+        calle_sel = self.combo_calle.get()
+        if calle_sel and calle_sel != "Calle: Todas":
             condiciones.append("d.calle = %s")
             params.append(calle_sel)
 
@@ -825,7 +831,12 @@ class ClientesView(ctk.CTkFrame):
                 d.id_direccion,
                 d.calle,
                 d.num_exterior,
+                d.num_interior,
+                d.referencias,
                 col.nombre_colonia,
+                col.codigo_postal,
+                m.nombre_municipio,
+                ef.nombre_entidad_fede,
                 p.promedio_dias_consumo,
                 p.fecha_ultimo_ped,
                 p.fecha_estimada_agotamiento
@@ -846,14 +857,14 @@ class ClientesView(ctk.CTkFrame):
         filas = self.controller.db.consultar(query, tuple(params))
 
         for f in filas:
-            id_str = str(f["id_cliente"])
-            self._clientes_cache[id_str] = f
-            direccion_txt = armar_direccion(f["calle"], f["num_exterior"], f["nombre_colonia"])
+            iid = str(f["id_cliente"])
+            self._clientes_cache[iid] = f
+            direccion_txt = armar_direccion(f)
             frec_txt = f"Cada {float(f['promedio_dias_consumo']):.0f} d" if f["promedio_dias_consumo"] else "Sin historial"
             self.tabla.insert(
                 "",
                 "end",
-                iid=id_str,
+                iid=iid,
                 values=(
                     f["id_cliente"],
                     f["nombre_cliente"],
@@ -871,5 +882,5 @@ class ClientesView(ctk.CTkFrame):
         super().tkraise(*args, **kwargs)
         if self.controller.admin_actual:
             self.lbl_admin.configure(text=f"👤 {self.controller.admin_actual}")
-        self._cargar_opciones_filtros()
+        self._cargar_filtros_zona()
         self.cargar_datos()

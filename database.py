@@ -3,11 +3,22 @@ import json
 import shutil
 import calendar
 import subprocess
+import unicodedata
 from datetime import datetime, date
+import tkinter as tk
 import mysql.connector
 from mysql.connector import Error
 import bcrypt
 import customtkinter as ctk
+
+
+def _normalizar_texto(texto):
+    """Convierte a minúsculas y elimina acentos para búsquedas flexibles."""
+    if not texto:
+        return ""
+    nfd = unicodedata.normalize("NFD", str(texto))
+    sin_acentos = "".join(c for c in nfd if unicodedata.category(c) != "Mn")
+    return sin_acentos.lower().strip()
 
 
 def formatear_fecha(valor, formato="%d/%m/%Y"):
@@ -27,33 +38,459 @@ def texto_a_fecha(texto):
     return datetime.strptime(texto, "%d/%m/%Y").strftime("%Y-%m-%d")
 
 
-def armar_direccion(calle_o_fila, num_exterior=None, colonia=None, num_interior=None):
-    """Une calle, número y colonia en un solo texto para mostrar en las tablas."""
+def _abreviar_via(texto):
+    """Abrevia prefijos comunes de vialidad para ganar espacio en tablas."""
+    if not texto:
+        return ""
+    t = str(texto).strip()
+    reemplazos = [
+        ("Calle ", ""),
+        ("CALLE ", ""),
+        ("Avenida ", "Av. "),
+        ("AVENIDA ", "Av. "),
+        ("Boulevard ", "Blvd. "),
+        ("BOULEVARD ", "Blvd. "),
+        ("Fraccionamiento ", "Fracc. "),
+        ("FRACCIONAMIENTO ", "Fracc. "),
+    ]
+    for prefijo, corto in reemplazos:
+        if t.startswith(prefijo):
+            return corto + t[len(prefijo):]
+    return t
+
+
+def armar_direccion(calle_o_fila, num_exterior=None, colonia=None, corto=False):
+    """Arma la dirección completa o abreviada desde columnas individuales o un diccionario."""
     if isinstance(calle_o_fila, dict):
-        calle = calle_o_fila.get("calle")
-        num_ext = calle_o_fila.get("num_exterior")
-        num_int = calle_o_fila.get("num_interior")
-        col = calle_o_fila.get("nombre_colonia")
-    else:
-        calle = calle_o_fila
-        num_ext = num_exterior
-        num_int = num_interior
-        col = colonia
+        fila = calle_o_fila
+        calle = fila.get("calle")
+        if not calle:
+            return "Sin dirección"
+        calle_txt = _abreviar_via(calle) if corto else str(calle).strip()
+        num_ext = fila.get("num_exterior") or "S/N"
+        num_int = fila.get("num_interior")
+        col_txt = fila.get("nombre_colonia") or ""
 
-    if not calle:
+        partes = [f"{calle_txt} #{num_ext}"]
+        if num_int and not corto:
+            partes.append(f"Int. {num_int}")
+        if col_txt:
+            partes.append(f"Col. {col_txt}")
+        if not corto:
+            cp = fila.get("codigo_postal")
+            mun = fila.get("nombre_municipio")
+            ent = fila.get("nombre_entidad_fede")
+            if cp:
+                partes.append(f"C.P. {cp}")
+            if mun:
+                partes.append(str(mun))
+            if ent:
+                partes.append(str(ent))
+        return ", ".join(partes)
+
+    if not calle_o_fila:
         return "Sin dirección"
-
-    numero = f"#{num_ext}" if num_ext else ""
-    if num_int:
-        numero = f"{numero} Int. {num_int}".strip()
-
-    partes = [p for p in (calle, numero) if p]
-    base = " ".join(partes)
-    return f"{base}, Col. {col}" if col else base
+    calle_txt = _abreviar_via(calle_o_fila) if corto else str(calle_o_fila).strip()
+    num_txt = num_exterior if num_exterior else "S/N"
+    if colonia:
+        return f"{calle_txt} #{num_txt}, Col. {colonia}"
+    return f"{calle_txt} #{num_txt}"
 
 
 # ----------------------------------------------------------------------
-# Selector visual de fecha con calendario desplegable
+# Tooltip flotante de alto contraste para direcciones largas en tablas
+# ----------------------------------------------------------------------
+class TooltipTabla:
+    """Muestra el contenido completo de celdas largas al pasar el cursor encima."""
+
+    def __init__(self, treeview, columnas_objetivo):
+        self.tree = treeview
+        self.columnas_objetivo = set(columnas_objetivo)
+        self._tip = None
+        self._ultimo_item = None
+        self._ultima_col = None
+
+        self.tree.bind("<Motion>", self._al_mover, add="+")
+        self.tree.bind("<Leave>", lambda _: self._ocultar(), add="+")
+        self.tree.bind("<ButtonPress>", lambda _: self._ocultar(), add="+")
+
+    def _al_mover(self, event):
+        region = self.tree.identify_region(event.x, event.y)
+        if region != "cell":
+            self._ocultar()
+            return
+
+        item_id = self.tree.identify_row(event.y)
+        col_id = self.tree.identify_column(event.x)
+        if not item_id or not col_id:
+            self._ocultar()
+            return
+
+        try:
+            idx = int(col_id.replace("#", "")) - 1
+            columnas = self.tree["columns"]
+            nombre_col = columnas[idx] if 0 <= idx < len(columnas) else ""
+        except ValueError:
+            self._ocultar()
+            return
+
+        if nombre_col not in self.columnas_objetivo:
+            self._ocultar()
+            return
+
+        valores = self.tree.item(item_id, "values")
+        if not valores or idx >= len(valores):
+            self._ocultar()
+            return
+
+        texto = str(valores[idx] or "").strip()
+        if len(texto) < 26:
+            self._ocultar()
+            return
+
+        if item_id == self._ultimo_item and col_id == self._ultima_col and self._tip:
+            self._posicionar(event.x_root, event.y_root)
+            return
+
+        self._ultimo_item = item_id
+        self._ultima_col = col_id
+        self._mostrar(texto, event.x_root, event.y_root)
+
+    def _mostrar(self, texto, x_root, y_root):
+        self._ocultar()
+        self._tip = tk.Toplevel(self.tree)
+        self._tip.wm_overrideredirect(True)
+        self._tip.configure(bg="#214328")
+
+        marco = tk.Frame(self._tip, bg="#FFFDF5", padx=12, pady=8)
+        marco.pack(padx=2, pady=2)
+
+        lbl = tk.Label(
+            marco,
+            text=texto,
+            bg="#FFFDF5",
+            fg="#111827",
+            font=("Arial", 15),
+            justify="left",
+            wraplength=440
+        )
+        lbl.pack()
+        self._posicionar(x_root, y_root)
+
+    def _posicionar(self, x_root, y_root):
+        if not self._tip:
+            return
+        self._tip.update_idletasks()
+        w = self._tip.winfo_reqwidth()
+        h = self._tip.winfo_reqheight()
+        sw = self._tip.winfo_screenwidth()
+        sh = self._tip.winfo_screenheight()
+
+        x = x_root + 14
+        y = y_root + 18
+        if x + w > sw - 12:
+            x = max(12, x_root - w - 14)
+        if y + h > sh - 12:
+            y = max(12, y_root - h - 14)
+        self._tip.wm_geometry(f"+{x}+{y}")
+
+    def _ocultar(self):
+        if self._tip is not None:
+            try:
+                self._tip.destroy()
+            except Exception:
+                pass
+            self._tip = None
+        self._ultimo_item = None
+        self._ultima_col = None
+
+
+# ----------------------------------------------------------------------
+# Desplegable con búsqueda al escribir y flecha blanca sobre verde
+# ----------------------------------------------------------------------
+class ComboBuscable(ctk.CTkFrame):
+    """Campo desplegable que permite escribir para filtrar opciones en tiempo real."""
+
+    def __init__(
+        self,
+        parent,
+        values=None,
+        variable=None,
+        width=210,
+        height=44,
+        font=("Arial", 16),
+        dropdown_font=("Arial", 15),
+        placeholder_text="Escribe o selecciona...",
+        command=None
+    ):
+        super().__init__(
+            parent,
+            fg_color="#FFFFFF",
+            border_width=2,
+            border_color="#214328",
+            corner_radius=10,
+            width=width,
+            height=height
+        )
+        self.pack_propagate(False)
+        self.grid_propagate(False)
+
+        self._valores = list(values) if values else []
+        self._variable = variable
+        self._command = command
+        self._font = font
+        self._dropdown_font = dropdown_font
+        self._popup = None
+        self._valor_actual = ""
+        self._valor_antes_editar = ""
+        self._filtradas_actuales = list(self._valores)
+
+        self.entry = ctk.CTkEntry(
+            self,
+            fg_color="transparent",
+            border_width=0,
+            text_color="#111827",
+            placeholder_text=placeholder_text,
+            placeholder_text_color="#6B7280",
+            font=self._font
+        )
+        self.entry.pack(side="left", fill="both", expand=True, padx=(8, 2), pady=2)
+
+        self.btn_flecha = ctk.CTkButton(
+            self,
+            text="▼",
+            width=38,
+            height=height - 8,
+            corner_radius=7,
+            fg_color="#214328",
+            hover_color="#18321E",
+            text_color="#FFFFFF",
+            font=("Arial", 13, "bold"),
+            command=self._alternar_dropdown
+        )
+        self.btn_flecha.pack(side="right", padx=(2, 4), pady=4)
+
+        if self._variable is not None and self._variable.get():
+            self.set(self._variable.get())
+        elif self._valores:
+            self.set(self._valores[0])
+
+        self.entry.bind("<FocusIn>", self._al_enfocar)
+        self.entry.bind("<KeyRelease>", self._al_escribir)
+        self.entry.bind("<Return>", self._al_enter)
+        self.entry.bind("<Escape>", lambda _: self._cerrar_dropdown(restaurar=True))
+        self.entry.bind("<FocusOut>", lambda _: self.after(180, self._verificar_foco_salida))
+        self.bind("<Unmap>", lambda _: self._cerrar_dropdown(restaurar=True))
+
+    def _es_opcion_general(self, texto):
+        t = (texto or "").strip().lower()
+        return (
+            t.startswith("todo")
+            or t.startswith("toda")
+            or t.endswith(": todos")
+            or t.endswith(": todas")
+            or t.startswith("vista:")
+        )
+
+    def _al_enfocar(self, _event=None):
+        self._valor_antes_editar = self._valor_actual
+        if self._es_opcion_general(self._valor_actual):
+            self.entry.delete(0, "end")
+        self._abrir_dropdown(self._valores)
+
+    def _al_escribir(self, event):
+        if event.keysym in ("Return", "Escape", "Tab", "Shift_L", "Shift_R", "Control_L", "Control_R", "Alt_L", "Alt_R"):
+            return
+        consulta = _normalizar_texto(self.entry.get())
+        if not consulta:
+            filtradas = list(self._valores)
+        else:
+            filtradas = [v for v in self._valores if consulta in _normalizar_texto(v)]
+        self._abrir_dropdown(filtradas)
+
+    def _al_enter(self, _event=None):
+        texto = self.entry.get().strip()
+        if not texto:
+            self._cerrar_dropdown(restaurar=True)
+            return
+
+        norm = _normalizar_texto(texto)
+        for v in self._valores:
+            if _normalizar_texto(v) == norm:
+                self._seleccionar_opcion(v)
+                return
+
+        if self._filtradas_actuales:
+            self._seleccionar_opcion(self._filtradas_actuales[0])
+        else:
+            self._cerrar_dropdown(restaurar=True)
+
+    def _alternar_dropdown(self):
+        if self._popup is not None and self._popup.winfo_exists():
+            self._cerrar_dropdown(restaurar=True)
+        else:
+            self._valor_antes_editar = self._valor_actual
+            self.entry.focus_set()
+            self._abrir_dropdown(self._valores)
+
+    def _verificar_foco_salida(self):
+        if self._popup is None or not self._popup.winfo_exists():
+            return
+        try:
+            foco = self.winfo_toplevel().focus_get()
+        except Exception:
+            foco = None
+
+        if foco is not None:
+            w = foco
+            while w is not None:
+                if w == self or w == self._popup:
+                    return
+                w = getattr(w, "master", None)
+
+        self._cerrar_dropdown(restaurar=True)
+
+    def _abrir_dropdown(self, opciones):
+        self._cerrar_dropdown(restaurar=False)
+        self._filtradas_actuales = list(opciones)
+
+        top = self.winfo_toplevel()
+        self.update_idletasks()
+        top.update_idletasks()
+
+        ancho = max(self.winfo_width(), 190)
+        filas_visibles = max(1, min(len(opciones), 6))
+        alto_popup = filas_visibles * 40 + 12
+
+        x = self.winfo_rootx() - top.winfo_rootx()
+        y_abajo = self.winfo_rooty() - top.winfo_rooty() + self.winfo_height() + 2
+        y_arriba = self.winfo_rooty() - top.winfo_rooty() - alto_popup - 2
+
+        if y_abajo + alto_popup > top.winfo_height() - 10 and y_arriba >= 10:
+            y = y_arriba
+        else:
+            y = y_abajo
+
+        self._popup = ctk.CTkFrame(
+            top,
+            fg_color="#FFFFFF",
+            border_width=2,
+            border_color="#214328",
+            corner_radius=10,
+            width=ancho,
+            height=alto_popup
+        )
+        self._popup.place(x=x, y=y)
+        self._popup.lift()
+
+        scroll = ctk.CTkScrollableFrame(
+            self._popup,
+            fg_color="#FFFFFF",
+            corner_radius=8,
+            scrollbar_button_color="#214328",
+            scrollbar_button_hover_color="#18321E"
+        )
+        scroll.pack(fill="both", expand=True, padx=3, pady=3)
+
+        def _scroll_rueda(ev):
+            try:
+                if getattr(ev, "num", None) == 4:
+                    scroll._parent_canvas.yview_scroll(-2, "units")
+                elif getattr(ev, "num", None) == 5:
+                    scroll._parent_canvas.yview_scroll(2, "units")
+                elif getattr(ev, "delta", 0):
+                    paso = -1 if ev.delta > 0 else 1
+                    scroll._parent_canvas.yview_scroll(paso * 2, "units")
+            except Exception:
+                pass
+
+        scroll.bind("<Button-4>", _scroll_rueda, add="+")
+        scroll.bind("<Button-5>", _scroll_rueda, add="+")
+        scroll.bind("<MouseWheel>", _scroll_rueda, add="+")
+
+        if not opciones:
+            ctk.CTkLabel(
+                scroll,
+                text="Sin coincidencias",
+                font=self._dropdown_font,
+                text_color="#6B7280",
+                anchor="w",
+                height=34
+            ).pack(fill="x", padx=8, pady=2)
+            return
+
+        for opcion in opciones:
+            es_activa = (opcion == self._valor_actual)
+            btn = ctk.CTkButton(
+                scroll,
+                text=opcion,
+                anchor="w",
+                height=36,
+                corner_radius=6,
+                fg_color="#E8F5E9" if es_activa else "transparent",
+                hover_color="#D4E6D9",
+                text_color="#214328" if es_activa else "#111827",
+                font=("Arial", 15, "bold") if es_activa else self._dropdown_font,
+                command=lambda val=opcion: self._seleccionar_opcion(val)
+            )
+            btn.pack(fill="x", padx=2, pady=1)
+            btn.bind("<Button-4>", _scroll_rueda, add="+")
+            btn.bind("<Button-5>", _scroll_rueda, add="+")
+            btn.bind("<MouseWheel>", _scroll_rueda, add="+")
+
+    def _cerrar_dropdown(self, restaurar=False):
+        if self._popup is not None:
+            try:
+                self._popup.destroy()
+            except Exception:
+                pass
+            self._popup = None
+
+        if restaurar:
+            actual_entry = self.entry.get().strip()
+            if actual_entry != self._valor_actual:
+                self.entry.delete(0, "end")
+                if self._valor_actual:
+                    self.entry.insert(0, self._valor_actual)
+
+    def _seleccionar_opcion(self, valor):
+        self._valor_actual = valor
+        self._valor_antes_editar = valor
+        if self._variable is not None:
+            self._variable.set(valor)
+        self.entry.delete(0, "end")
+        self.entry.insert(0, valor)
+        self._cerrar_dropdown(restaurar=False)
+        if self._command:
+            self._command(valor)
+
+    def set(self, valor):
+        valor_str = "" if valor is None else str(valor)
+        self._valor_actual = valor_str
+        self._valor_antes_editar = valor_str
+        if self._variable is not None:
+            self._variable.set(valor_str)
+        self.entry.delete(0, "end")
+        if valor_str:
+            self.entry.insert(0, valor_str)
+
+    def get(self):
+        return self._valor_actual
+
+    def configure(self, **kwargs):
+        if "values" in kwargs:
+            self._valores = list(kwargs.pop("values") or [])
+            self._filtradas_actuales = list(self._valores)
+        if "command" in kwargs:
+            self._command = kwargs.pop("command")
+        if "variable" in kwargs:
+            self._variable = kwargs.pop("variable")
+        if kwargs:
+            super().configure(**kwargs)
+
+
+# ----------------------------------------------------------------------
+# Selector visual de fecha con calendario desplegable (Arial 16 / 44 px)
 # ----------------------------------------------------------------------
 class _CalendarioPopup(ctk.CTkToplevel):
     """Ventana emergente con calendario mensual para elegir una fecha con un clic."""
@@ -79,26 +516,26 @@ class _CalendarioPopup(ctk.CTkToplevel):
         self.transient(parent.winfo_toplevel())
         self.bind("<Escape>", lambda _: self.destroy())
 
-        header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=42)
+        header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=44)
         header.pack(fill="x")
         header.pack_propagate(False)
 
         ctk.CTkButton(
             header,
             text="◀",
-            width=32,
-            height=28,
+            width=34,
+            height=30,
             fg_color="transparent",
             hover_color="#18321E",
             text_color="#FFFFFF",
-            font=("Arial", 13, "bold"),
+            font=("Arial", 14, "bold"),
             command=self._mes_anterior
         ).pack(side="left", padx=6)
 
         self.lbl_mes_anio = ctk.CTkLabel(
             header,
             text="",
-            font=("Arial", 13, "bold"),
+            font=("Arial", 14, "bold"),
             text_color="#FFFFFF"
         )
         self.lbl_mes_anio.pack(side="left", expand=True)
@@ -106,12 +543,12 @@ class _CalendarioPopup(ctk.CTkToplevel):
         ctk.CTkButton(
             header,
             text="▶",
-            width=32,
-            height=28,
+            width=34,
+            height=30,
             fg_color="transparent",
             hover_color="#18321E",
             text_color="#FFFFFF",
-            font=("Arial", 13, "bold"),
+            font=("Arial", 14, "bold"),
             command=self._mes_siguiente
         ).pack(side="right", padx=6)
 
@@ -122,8 +559,8 @@ class _CalendarioPopup(ctk.CTkToplevel):
             ctk.CTkLabel(
                 dias_header,
                 text=dia_txt,
-                font=("Arial", 11, "bold"),
-                text_color="#566573"
+                font=("Arial", 12, "bold"),
+                text_color="#374151"
             ).grid(row=0, column=i, pady=3)
 
         self.grid_dias = ctk.CTkFrame(self, fg_color="transparent")
@@ -138,11 +575,11 @@ class _CalendarioPopup(ctk.CTkToplevel):
         ctk.CTkButton(
             footer,
             text="Hoy",
-            height=28,
+            height=32,
             fg_color="#E8F5E9",
             text_color="#214328",
             hover_color="#D5E8D4",
-            font=("Arial", 12, "bold"),
+            font=("Arial", 13, "bold"),
             corner_radius=6,
             command=lambda: self._elegir(date.today())
         ).grid(row=0, column=0, padx=(0, 4), sticky="ew")
@@ -150,13 +587,13 @@ class _CalendarioPopup(ctk.CTkToplevel):
         ctk.CTkButton(
             footer,
             text="Limpiar",
-            height=28,
+            height=32,
             fg_color="#F8F9FA",
-            text_color="#566573",
+            text_color="#374151",
             border_width=1,
             border_color="#D5DBDB",
             hover_color="#E9ECEF",
-            font=("Arial", 12),
+            font=("Arial", 13),
             corner_radius=6,
             command=lambda: self._elegir(None)
         ).grid(row=0, column=1, padx=(4, 0), sticky="ew")
@@ -166,8 +603,8 @@ class _CalendarioPopup(ctk.CTkToplevel):
 
     def _posicionar(self, widget_origen):
         self.update_idletasks()
-        ancho = 272
-        alto = 282
+        ancho = 285
+        alto = 295
         x = widget_origen.winfo_rootx()
         y = widget_origen.winfo_rooty() + widget_origen.winfo_height() + 4
 
@@ -209,7 +646,7 @@ class _CalendarioPopup(ctk.CTkToplevel):
         for fila_idx, semana in enumerate(semanas):
             for col_idx, dia in enumerate(semana):
                 if dia == 0:
-                    ctk.CTkLabel(self.grid_dias, text="", height=28).grid(row=fila_idx, column=col_idx, padx=1, pady=1)
+                    ctk.CTkLabel(self.grid_dias, text="", height=30).grid(row=fila_idx, column=col_idx, padx=1, pady=1)
                     continue
 
                 fecha_celda = date(self.anio, self.mes, dia)
@@ -221,25 +658,25 @@ class _CalendarioPopup(ctk.CTkToplevel):
                     txt_color = "#FFFFFF"
                     hover = "#18321E"
                     borde = 0
-                    fuente = ("Arial", 11, "bold")
+                    fuente = ("Arial", 12, "bold")
                 elif es_hoy:
                     fg = "#E8F5E9"
                     txt_color = "#214328"
                     hover = "#D5E8D4"
                     borde = 1
-                    fuente = ("Arial", 11, "bold")
+                    fuente = ("Arial", 12, "bold")
                 else:
                     fg = "transparent"
-                    txt_color = "#2C3E50"
+                    txt_color = "#111827"
                     hover = "#E9ECEF"
                     borde = 0
-                    fuente = ("Arial", 11)
+                    fuente = ("Arial", 12)
 
                 ctk.CTkButton(
                     self.grid_dias,
                     text=str(dia),
-                    width=32,
-                    height=28,
+                    width=34,
+                    height=30,
                     corner_radius=6,
                     fg_color=fg,
                     text_color=txt_color,
@@ -256,17 +693,17 @@ class _CalendarioPopup(ctk.CTkToplevel):
 
 
 class SelectorFecha(ctk.CTkFrame):
-    """Campo clicable que abre un calendario desplegable y permite limpiar la fecha."""
+    """Campo clicable uniforme (44 px / Arial 16) que abre un calendario desplegable."""
 
-    def __init__(self, parent, placeholder="Elegir fecha", width=150, on_change=None):
+    def __init__(self, parent, placeholder="Elegir fecha", width=185, height=44, on_change=None):
         super().__init__(
             parent,
-            fg_color="#F8F9FA",
-            corner_radius=8,
-            border_width=1,
-            border_color="#BDC3C7",
+            fg_color="#FFFFFF",
+            corner_radius=10,
+            border_width=2,
+            border_color="#214328",
             width=width,
-            height=34
+            height=height
         )
         self.pack_propagate(False)
         self.placeholder = placeholder
@@ -278,24 +715,24 @@ class SelectorFecha(ctk.CTkFrame):
             self,
             text=f"📅 {placeholder}",
             fg_color="transparent",
-            text_color="#566573",
-            hover_color="#E9ECEF",
-            font=("Arial", 12),
+            text_color="#4B5563",
+            hover_color="#EEF4F0",
+            font=("Arial", 16),
             anchor="w",
             command=self._abrir_calendario
         )
-        self.btn_fecha.pack(side="left", fill="both", expand=True, padx=(3, 0))
+        self.btn_fecha.pack(side="left", fill="both", expand=True, padx=(4, 0))
 
         self.btn_limpiar = ctk.CTkButton(
             self,
             text="✕",
-            width=22,
-            height=22,
+            width=28,
+            height=28,
             corner_radius=6,
             fg_color="transparent",
-            text_color="#7F8C8D",
+            text_color="#6B7280",
             hover_color="#FADBD8",
-            font=("Arial", 11, "bold"),
+            font=("Arial", 14, "bold"),
             command=self.limpiar
         )
 
@@ -310,15 +747,15 @@ class SelectorFecha(ctk.CTkFrame):
         if nueva_fecha:
             self.btn_fecha.configure(
                 text=f"📅 {nueva_fecha.strftime('%d/%m/%Y')}",
-                text_color="#214328",
-                font=("Arial", 12, "bold")
+                text_color="#111827",
+                font=("Arial", 16, "bold")
             )
-            self.btn_limpiar.pack(side="right", padx=(0, 3))
+            self.btn_limpiar.pack(side="right", padx=(0, 4))
         else:
             self.btn_fecha.configure(
                 text=f"📅 {self.placeholder}",
-                text_color="#566573",
-                font=("Arial", 12)
+                text_color="#4B5563",
+                font=("Arial", 16)
             )
             self.btn_limpiar.pack_forget()
 
@@ -333,14 +770,14 @@ class SelectorFecha(ctk.CTkFrame):
 
 
 # ----------------------------------------------------------------------
-# Clase principal de conexión y operaciones con MySQL (faair_alfa_gas)
+# Clase principal de conexión y operaciones con MySQL
 # ----------------------------------------------------------------------
 class BaseDatosLocal:
     def __init__(self):
-        self.host = os.getenv("DB_HOST", "localhost")
-        self.database = os.getenv("DB_NAME", "faair_alfa_gas")
-        self.user = os.getenv("DB_USER", "root")
-        self.password = os.getenv("DB_PASSWORD", "")
+        self.host = "localhost"
+        self.database = "faair_alfa_gas"
+        self.user = "root"
+        self.password = ""
         self.ultimo_error = None
 
         base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -419,14 +856,11 @@ class BaseDatosLocal:
         return contrasena_plana == pass_bd
 
     def verificar_login(self, usuario, contrasena_plana):
-        """Valida usuario y contraseña del administrador activo."""
+        """Valida usuario y contraseña (soporta texto plano o hash bcrypt)."""
         query = """
-            SELECT id_adm,
-                   nombre_adm,
-                   nombre_adm AS nombre_completo,
-                   nombre_usuario_adm,
-                   id_sucursal,
-                   password
+            SELECT id_adm, id_adm AS id_administrador,
+                   nombre_adm, nombre_adm AS nombre_completo,
+                   nombre_usuario_adm, id_sucursal, password
             FROM administrador
             WHERE nombre_usuario_adm = %s AND activo_adm = 1
         """
@@ -443,13 +877,65 @@ class BaseDatosLocal:
         if not identificador:
             return None
         query = """
-            SELECT id_adm, nombre_adm, nombre_usuario_adm
+            SELECT id_adm, nombre_adm, nombre_usuario_adm, id_sucursal
             FROM administrador
             WHERE activo_adm = 1 AND (nombre_adm = %s OR nombre_usuario_adm = %s)
             LIMIT 1
         """
         resultado = self.consultar(query, (identificador, identificador))
         return resultado[0] if resultado else None
+
+    def es_admin_general(self, identificador):
+        """Devuelve True si la cuenta es el Administrador General (id_adm=1 o sin sucursal fija)."""
+        info = self.obtener_info_admin(identificador)
+        if not info:
+            return False
+        return info["id_adm"] == 1 or info["id_sucursal"] is None
+
+    def obtener_sucursales(self):
+        """Lista las sucursales activas registradas."""
+        return self.consultar(
+            "SELECT id_sucursal, nombre_sucursal FROM sucursal WHERE activo_sucursal = 1 ORDER BY id_sucursal ASC"
+        )
+
+    def crear_administrador(self, nombre_completo, nombre_usuario, telefono, correo, contrasena, id_sucursal):
+        """Crea un nuevo administrador con contraseña encriptada en bcrypt."""
+        conexion = self.conectar()
+        if not conexion:
+            return False, "No se pudo conectar a la base de datos."
+
+        cursor = conexion.cursor(dictionary=True)
+        try:
+            cursor.execute(
+                "SELECT id_adm FROM administrador WHERE nombre_usuario_adm = %s LIMIT 1",
+                (nombre_usuario,)
+            )
+            if cursor.fetchone():
+                return False, f"El usuario '{nombre_usuario}' ya existe."
+
+            hash_pass = bcrypt.hashpw(
+                contrasena.encode("utf-8"),
+                bcrypt.gensalt()
+            ).decode("utf-8")
+
+            cursor.execute(
+                """
+                INSERT INTO administrador (
+                    nombre_adm, nombre_usuario_adm, telefono_adm,
+                    correo_adm, password, id_sucursal, activo_adm
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, 1)
+                """,
+                (nombre_completo, nombre_usuario, telefono, correo or None, hash_pass, id_sucursal)
+            )
+            conexion.commit()
+            return True, f"El administrador '{nombre_usuario}' se registró correctamente."
+        except Error as e:
+            conexion.rollback()
+            return False, f"Error al registrar administrador en MySQL: {e}"
+        finally:
+            cursor.close()
+            conexion.close()
 
     def cambiar_contrasena_admin(self, identificador, contrasena_actual, contrasena_nueva):
         """Verifica la contraseña actual y guarda la nueva encriptada con bcrypt."""
@@ -497,13 +983,12 @@ class BaseDatosLocal:
             conexion.close()
 
     def obtener_precio_vigente(self):
-        """Devuelve el precio vigente por litro de Gas LP Estacionario."""
+        """Devuelve el precio vigente de Gas LP Estacionario."""
         query = """
             SELECT pp.precio_producto
             FROM precio_producto pp
             JOIN producto pr ON pr.id_producto = pp.id_producto
             WHERE pr.tipo_producto = 'GAS_ESTACIONARIO'
-              AND pr.activo_producto = 1
               AND pp.fecha_inicio <= CURDATE()
               AND (pp.fecha_fin IS NULL OR pp.fecha_fin >= CURDATE())
             ORDER BY pp.fecha_inicio DESC, pp.id_precio DESC
@@ -513,7 +998,7 @@ class BaseDatosLocal:
         return resultado[0]["precio_producto"] if resultado else None
 
     def actualizar_precio_gas(self, nuevo_precio, nombre_admin=None):
-        """Cierra el precio anterior e inserta (o actualiza si es hoy) el nuevo precio vigente."""
+        """Actualiza el precio vigente de Gas LP Estacionario."""
         conexion = self.conectar()
         if not conexion:
             return False, "No se pudo conectar a la base de datos."
@@ -540,39 +1025,19 @@ class BaseDatosLocal:
 
             cursor.execute(
                 """
-                SELECT id_precio FROM precio_producto
-                WHERE id_producto = %s AND fecha_inicio = CURDATE() AND fecha_fin IS NULL
-                ORDER BY id_precio DESC LIMIT 1
+                UPDATE precio_producto
+                SET fecha_fin = DATE_SUB(CURDATE(), INTERVAL 1 DAY)
+                WHERE id_producto = %s AND fecha_fin IS NULL
                 """,
                 (id_producto,)
             )
-            hoy_row = cursor.fetchone()
-
-            if hoy_row:
-                cursor.execute(
-                    """
-                    UPDATE precio_producto
-                    SET precio_producto = %s, id_adm = %s
-                    WHERE id_precio = %s
-                    """,
-                    (nuevo_precio, id_adm, hoy_row["id_precio"])
-                )
-            else:
-                cursor.execute(
-                    """
-                    UPDATE precio_producto
-                    SET fecha_fin = DATE_SUB(CURDATE(), INTERVAL 1 DAY)
-                    WHERE id_producto = %s AND fecha_fin IS NULL
-                    """,
-                    (id_producto,)
-                )
-                cursor.execute(
-                    """
-                    INSERT INTO precio_producto (id_producto, precio_producto, fecha_inicio, fecha_fin, id_adm)
-                    VALUES (%s, %s, CURDATE(), NULL, %s)
-                    """,
-                    (id_producto, nuevo_precio, id_adm)
-                )
+            cursor.execute(
+                """
+                INSERT INTO precio_producto (id_producto, precio_producto, fecha_inicio, fecha_fin, id_adm)
+                VALUES (%s, %s, CURDATE(), NULL, %s)
+                """,
+                (id_producto, nuevo_precio, id_adm)
+            )
 
             conexion.commit()
             return True, f"El nuevo precio de ${nuevo_precio:.2f} por litro quedó guardado."
@@ -583,8 +1048,73 @@ class BaseDatosLocal:
             cursor.close()
             conexion.close()
 
+    def obtener_productos_y_precios(self, solo_vigentes=True):
+        """Consulta el catálogo de productos y su historial de precios."""
+        where_extra = "WHERE pp.fecha_fin IS NULL OR pp.id_precio IS NULL" if solo_vigentes else ""
+        query = f"""
+            SELECT
+                pr.id_producto,
+                pr.codigo_producto,
+                pr.nombre_producto,
+                pr.tipo_producto,
+                pr.capacidad_kg,
+                pr.activo_producto,
+                pp.id_precio,
+                pp.precio_producto,
+                pp.fecha_inicio,
+                pp.fecha_fin,
+                adm.nombre_adm
+            FROM producto pr
+            LEFT JOIN precio_producto pp ON pp.id_producto = pr.id_producto
+            LEFT JOIN administrador adm ON adm.id_adm = pp.id_adm
+            {where_extra}
+            ORDER BY pr.id_producto ASC, pp.fecha_inicio DESC, pp.id_precio DESC
+        """
+        return self.consultar(query)
+
+    def registrar_precio_producto(self, id_producto, nuevo_precio, nombre_admin=None):
+        """Cierra el precio vigente de cualquier producto y registra el nuevo."""
+        conexion = self.conectar()
+        if not conexion:
+            return False, "No se pudo conectar a la base de datos."
+
+        cursor = conexion.cursor(dictionary=True)
+        try:
+            id_adm = None
+            if nombre_admin:
+                cursor.execute(
+                    "SELECT id_adm FROM administrador WHERE nombre_adm = %s OR nombre_usuario_adm = %s LIMIT 1",
+                    (nombre_admin, nombre_admin)
+                )
+                adm = cursor.fetchone()
+                if adm:
+                    id_adm = adm["id_adm"]
+
+            cursor.execute(
+                """
+                UPDATE precio_producto
+                SET fecha_fin = DATE_SUB(CURDATE(), INTERVAL 1 DAY)
+                WHERE id_producto = %s AND fecha_fin IS NULL
+                """,
+                (id_producto,)
+            )
+            cursor.execute(
+                """
+                INSERT INTO precio_producto (id_producto, precio_producto, fecha_inicio, fecha_fin, id_adm)
+                VALUES (%s, %s, CURDATE(), NULL, %s)
+                """,
+                (id_producto, nuevo_precio, id_adm)
+            )
+            conexion.commit()
+            return True, f"Precio actualizado a ${nuevo_precio:,.2f}."
+        except Error as e:
+            conexion.rollback()
+            return False, f"Error al actualizar precio: {e}"
+        finally:
+            cursor.close()
+            conexion.close()
+
     def _buscar_mysqldump(self):
-        """Busca mysqldump o mariadb-dump en el sistema o XAMPP."""
         for herramienta in ("mysqldump", "mariadb-dump"):
             ruta = shutil.which(herramienta)
             if ruta:
@@ -595,7 +1125,6 @@ class BaseDatosLocal:
         return None
 
     def generar_respaldo(self, ruta_destino):
-        """Genera un respaldo .sql completo (tablas, datos y triggers) en la ruta elegida."""
         mysqldump = self._buscar_mysqldump()
         if not mysqldump:
             return False, "No se encontró 'mysqldump' ni 'mariadb-dump' en la computadora."
@@ -637,7 +1166,6 @@ class BaseDatosLocal:
             return False, f"Error inesperado al crear el respaldo: {e}"
 
     def obtener_fecha_ultimo_respaldo(self):
-        """Devuelve la fecha del último respaldo guardado o None si aún no hay."""
         if os.path.exists(self.archivo_estado_backup):
             try:
                 with open(self.archivo_estado_backup, "r", encoding="utf-8") as f:

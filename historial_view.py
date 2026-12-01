@@ -1,7 +1,8 @@
+import os
 import customtkinter as ctk
 from tkinter import ttk, messagebox
-from database import SelectorFecha, texto_a_fecha
 from PIL import Image
+from database import formatear_fecha, texto_a_fecha, armar_direccion, SelectorFecha, ComboBuscable, TooltipTabla
 
 
 class HistorialView(ctk.CTkFrame):
@@ -9,156 +10,165 @@ class HistorialView(ctk.CTkFrame):
         super().__init__(parent, fg_color="transparent")
         self.controller = controller
 
-        # Navbar unificado
         header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=88)
         header.pack(fill="x", side="top")
 
-        img_icono = Image.open("/home/jayb/Documentos/GitHub/alfa-Gas-FAAIR/alfaGasIcono.png")
-        self.icono_alfa = ctk.CTkImage(light_image=img_icono, dark_image=img_icono, size=(209, 71.33))
+        ruta_icono = os.path.join(os.path.dirname(os.path.abspath(__file__)), "alfaGasIcono.png")
+        if os.path.exists(ruta_icono):
+            img_icono = Image.open(ruta_icono)
+            self.icono_alfa = ctk.CTkImage(light_image=img_icono, dark_image=img_icono, size=(209, 71))
+            ctk.CTkLabel(
+                header,
+                image=self.icono_alfa,
+                text="   Historial de ventas",
+                compound="left",
+                font=("Arial", 28, "bold"),
+                text_color="#FFFFFF"
+            ).pack(side="left", padx=35, pady=18)
+        else:
+            ctk.CTkLabel(
+                header,
+                text="🔥 ALFA GAS      Historial de ventas",
+                font=("Arial", 28, "bold"),
+                text_color="#FFFFFF"
+            ).pack(side="left", padx=35, pady=22)
 
-        ctk.CTkLabel(
-            header,
-            image=self.icono_alfa,
-            text="   Historial de ventas",
-            compound="left",
-            font=("Arial", 28, "bold"),
-            text_color="#FFFFFF"
-        ).pack(side="left", padx=35, pady=22)
         ctk.CTkButton(
             header,
-            text="Regresar a inicio 🏠",
+            text="Menú 🏠",
             fg_color="#F8F9FA",
             text_color="#214328",
             hover_color="#E2E6EA",
-            font=("Arial", 16, "bold"),
-            height=42,
-            corner_radius=20,
+            font=("Arial", 20, "bold"),
+            width=165,
+            height=52,
+            corner_radius=24,
             command=lambda: self.controller.mostrar_pantalla("menu")
         ).pack(side="right", padx=35)
+
+        self.lbl_admin = ctk.CTkLabel(
+            header,
+            text="",
+            font=("Arial", 22, "bold"),
+            text_color="#FFFFFF"
+        )
+        self.lbl_admin.pack(side="right", padx=16)
 
         self.lbl_admin = ctk.CTkLabel(header, text="", font=("Arial", 16, "bold"), text_color="#FFFFFF")
         self.lbl_admin.pack(side="right", padx=12)
 
-        self.lbl_precio = ctk.CTkLabel(
-            self,
-            text="Precio por litro: $00.00",
-            font=("Arial", 17, "bold"),
-            text_color="#214328"
-        )
-        self.lbl_precio.pack(pady=(12, 0))
-
-        # Contenedor principal
         main_frame = ctk.CTkFrame(self, fg_color="#FFFFFF", corner_radius=15)
-        main_frame.pack(fill="both", expand=True, padx=20, pady=(10, 20))
+        main_frame.pack(fill="both", expand=True, padx=20, pady=20)
 
-        # Barra superior de filtros (letra agrandada)
-        top_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
-        top_frame.pack(fill="x", padx=20, pady=18)
+        # Panel uniforme de filtros
+        top_frame = ctk.CTkFrame(
+            main_frame,
+            fg_color="#EEF4F0",
+            border_width=1.5,
+            border_color="#B8CEBE",
+            corner_radius=12
+        )
+        top_frame.pack(fill="x", padx=20, pady=(18, 12))
 
         ctk.CTkLabel(
             top_frame,
-            text="Filtros rápidos:",
-            font=("Arial", 17, "bold"),
-            text_color="#2C3E50"
-        ).pack(side="left")
+            text="Origen:",
+            font=("Arial", 16, "bold"),
+            text_color="#1E293B"
+        ).pack(side="left", padx=(16, 8), pady=12)
 
-        self.combo_origen = ctk.CTkOptionMenu(
+        self.combo_origen = ComboBuscable(
             top_frame,
-            values=["Todos los orígenes", "WHATSAPP", "ADMIN"],
-            width=210,
+            values=["Todos", "WHATSAPP", "ADMIN"],
+            width=185,
             height=44,
             font=("Arial", 16),
-            dropdown_font=("Arial", 16),
-            fg_color="#F8F9FA",
-            text_color="#2C3E50",
-            button_color="#D5DBDB",
+            dropdown_font=("Arial", 15),
             command=lambda _: self.cargar_datos()
         )
-        self.combo_origen.pack(side="left", padx=(10, 18))
+        self.combo_origen.pack(side="left", padx=(0, 16), pady=12)
 
         ctk.CTkLabel(
             top_frame,
             text="Desde:",
-            font=("Arial", 17, "bold"),
-            text_color="#2C3E50"
-        ).pack(side="left")
-        self.entry_desde = SelectorFecha(top_frame, width=165)
-        self._estilizar_selector_fecha(self.entry_desde)
-        self.entry_desde.pack(side="left", padx=6)
+            font=("Arial", 16, "bold"),
+            text_color="#1E293B"
+        ).pack(side="left", padx=(0, 6), pady=12)
+        self.entry_desde = SelectorFecha(top_frame, placeholder="Desde", width=185, height=44, on_change=self.cargar_datos)
+        self.entry_desde.pack(side="left", padx=(0, 14), pady=12)
 
         ctk.CTkLabel(
             top_frame,
             text="Hasta:",
-            font=("Arial", 17, "bold"),
-            text_color="#2C3E50"
-        ).pack(side="left", padx=(8, 0))
-        self.entry_hasta = SelectorFecha(top_frame, width=165)
-        self._estilizar_selector_fecha(self.entry_hasta)
-        self.entry_hasta.pack(side="left", padx=6)
+            font=("Arial", 16, "bold"),
+            text_color="#1E293B"
+        ).pack(side="left", padx=(0, 6), pady=12)
+        self.entry_hasta = SelectorFecha(top_frame, placeholder="Hasta", width=185, height=44, on_change=self.cargar_datos)
+        self.entry_hasta.pack(side="left", padx=(0, 12), pady=12)
 
         ctk.CTkButton(
             top_frame,
-            text="🔄",
-            width=46,
+            text="🔄 Limpiar",
+            width=110,
             height=44,
-            font=("Arial", 18),
-            corner_radius=8,
             fg_color="#F5CBA7",
-            text_color="#000",
+            hover_color="#F0B27A",
+            text_color="#1E293B",
+            font=("Arial", 16, "bold"),
+            corner_radius=10,
             command=self.limpiar_filtros
-        ).pack(side="left", padx=4)
-
-        ctk.CTkButton(
-            top_frame,
-            text="🔍",
-            width=46,
-            height=44,
-            font=("Arial", 18),
-            corner_radius=8,
-            fg_color="#ABEBC6",
-            text_color="#000",
-            command=self.cargar_datos
-        ).pack(side="left", padx=4)
+        ).pack(side="left", padx=(0, 10), pady=12)
 
         self.entry_busqueda = ctk.CTkEntry(
             top_frame,
-            placeholder_text="🔍 Buscar por nombre / folio",
-            width=270,
+            placeholder_text="🔍 Buscar folio o cliente...",
+            width=265,
             height=44,
             font=("Arial", 16),
-            corner_radius=22
+            fg_color="#FFFFFF",
+            text_color="#111827",
+            border_width=2,
+            border_color="#214328",
+            corner_radius=10
         )
-        self.entry_busqueda.pack(side="right")
+        self.entry_busqueda.pack(side="right", padx=(10, 16), pady=12)
         self.entry_busqueda.bind("<KeyRelease>", lambda _: self.cargar_datos())
 
-        # Tabla (tamaño de letra sin cambios)
-        columnas = ("folio", "fecha", "nombre", "litros", "origen", "monto")
-        self.tabla = ttk.Treeview(main_frame, columns=columnas, show="headings")
-        encabezados = ["Folio", "Fecha entrega", "Cliente", "Cantidad surtida", "Origen", "Monto total"]
-        anchos = [110, 170, 260, 160, 130, 140]
+        # Tabla
+        tabla_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
+        tabla_frame.pack(fill="both", expand=True, padx=20, pady=(4, 18))
 
+        scroll_y = ttk.Scrollbar(tabla_frame, orient="vertical")
+        scroll_x = ttk.Scrollbar(tabla_frame, orient="horizontal")
+
+        columnas = ("folio", "fecha", "cliente", "direccion", "cantidad", "origen", "monto")
+        self.tabla = ttk.Treeview(
+            tabla_frame,
+            columns=columnas,
+            show="headings",
+            yscrollcommand=scroll_y.set,
+            xscrollcommand=scroll_x.set
+        )
+        scroll_y.config(command=self.tabla.yview)
+        scroll_x.config(command=self.tabla.xview)
+
+        encabezados = [
+            "Folio", "Fecha entrega", "Cliente", "Dirección de entrega",
+            "Cantidad surtida", "Origen", "Monto total"
+        ]
+        anchos = [115, 175, 210, 290, 150, 130, 150]
         for col, texto, ancho in zip(columnas, encabezados, anchos):
             self.tabla.heading(col, text=texto)
-            self.tabla.column(col, anchor="center", width=ancho)
+            self.tabla.column(col, anchor="center", width=ancho, minwidth=ancho)
 
-        self.tabla.pack(fill="both", expand=True, padx=20, pady=(0, 20))
+        scroll_y.pack(side="right", fill="y")
+        scroll_x.pack(side="bottom", fill="x")
+        self.tabla.pack(side="left", fill="both", expand=True)
 
-    def _estilizar_selector_fecha(self, selector):
-        selector.configure(height=44)
-        selector.btn_fecha.configure(font=("Arial", 15))
-        selector.btn_limpiar.configure(width=26, height=26, font=("Arial", 13, "bold"))
-        original_set_fecha = selector.set_fecha
-
-        def set_fecha_grande(nueva_fecha):
-            original_set_fecha(nueva_fecha)
-            selector.btn_fecha.configure(
-                font=("Arial", 15, "bold" if nueva_fecha else "normal")
-            )
-
-        selector.set_fecha = set_fecha_grande
+        TooltipTabla(self.tabla, ["direccion"])
 
     def limpiar_filtros(self):
-        self.combo_origen.set("Todos los orígenes")
+        self.combo_origen.set("Todos")
         self.entry_desde.limpiar()
         self.entry_hasta.limpiar()
         self.entry_busqueda.delete(0, "end")
@@ -169,69 +179,86 @@ class HistorialView(ctk.CTkFrame):
             desde = texto_a_fecha(self.entry_desde.get())
             hasta = texto_a_fecha(self.entry_hasta.get())
         except ValueError:
-            messagebox.showwarning("Fecha inválida", "Usa el formato dd/mm/aaaa.")
+            messagebox.showwarning("Fecha inválida", "Selecciona una fecha válida en el calendario.")
             return
-
-        precio = self.controller.db.obtener_precio_vigente()
-        self.lbl_precio.configure(
-            text=f"Precio por litro: ${precio:.2f}" if precio is not None else "Precio por litro: sin definir"
-        )
 
         for item in self.tabla.get_children():
             self.tabla.delete(item)
 
-        sucursal = self.controller.id_sucursal_actual
-        query = """
-            SELECT
-                p.folio,
-                DATE_FORMAT(COALESCE(p.fecha_entrega_real, p.fecha_registro), '%d/%m/%Y %H:%i') AS fecha_fmt,
-                c.nombre_cliente,
-                COALESCE(SUM(dp.cantidad_litros), 0) AS total_cantidad,
-                MAX(pr.tipo_producto) AS tipo_producto,
-                p.origen_pedido,
-                COALESCE(SUM(COALESCE(dp.subtotal, dp.cantidad_litros * COALESCE(dp.precio_unitario, pp.precio_producto))), 0) AS total_calculado
-            FROM pedido p
-            INNER JOIN cliente c ON p.id_cliente = c.id_cliente
-            INNER JOIN detalle_pedido dp ON p.id_pedido = dp.id_pedido
-            INNER JOIN producto pr ON dp.id_producto = pr.id_producto
-            LEFT JOIN precio_producto pp ON dp.id_precio = pp.id_precio
-            WHERE p.estado_pedido = 'ENTREGADO'
-              AND (%s IS NULL OR p.id_sucursal = %s)
-        """
-        params = [sucursal, sucursal]
+        condiciones = ["p.estado_pedido = 'ENTREGADO'"]
+        params = []
 
-        origen = self.combo_origen.get()
-        if origen != "Todos los orígenes":
-            query += " AND p.origen_pedido = %s"
-            params.append(origen)
+        if self.controller.id_sucursal_actual:
+            condiciones.append("p.id_sucursal = %s")
+            params.append(self.controller.id_sucursal_actual)
+
+        origen_sel = self.combo_origen.get()
+        if origen_sel and origen_sel != "Todos":
+            condiciones.append("p.origen_pedido = %s")
+            params.append(origen_sel)
 
         if desde:
-            query += " AND DATE(COALESCE(p.fecha_entrega_real, p.fecha_registro)) >= %s"
+            condiciones.append("DATE(COALESCE(p.fecha_entrega_real, p.fecha_registro)) >= %s")
             params.append(desde)
         if hasta:
-            query += " AND DATE(COALESCE(p.fecha_entrega_real, p.fecha_registro)) <= %s"
+            condiciones.append("DATE(COALESCE(p.fecha_entrega_real, p.fecha_registro)) <= %s")
             params.append(hasta)
 
         texto = self.entry_busqueda.get().strip()
         if texto:
-            query += " AND (c.nombre_cliente LIKE %s OR p.folio LIKE %s)"
-            params += [f"%{texto}%", f"%{texto}%"]
+            condiciones.append("(c.nombre_cliente LIKE %s OR p.folio LIKE %s)")
+            like = f"%{texto}%"
+            params.extend([like, like])
 
-        query += """
-            GROUP BY p.id_pedido, p.folio, p.fecha_entrega_real, p.fecha_registro, c.nombre_cliente, p.origen_pedido
-            ORDER BY COALESCE(p.fecha_entrega_real, p.fecha_registro) DESC
+        where_sql = " AND ".join(condiciones)
+
+        query = f"""
+            SELECT
+                p.folio,
+                COALESCE(p.fecha_entrega_real, p.fecha_registro) AS fecha_venta,
+                c.nombre_cliente,
+                d.calle,
+                d.num_exterior,
+                d.num_interior,
+                col.nombre_colonia,
+                col.codigo_postal,
+                m.nombre_municipio,
+                ef.nombre_entidad_fede,
+                MAX(pr.tipo_producto) AS tipo_producto,
+                COALESCE(SUM(dp.cantidad_litros), 0) AS total_cantidad,
+                COALESCE(SUM(COALESCE(dp.subtotal, dp.cantidad_litros * COALESCE(dp.precio_unitario, pp.precio_producto))), 0) AS total_monto,
+                p.origen_pedido
+            FROM pedido p
+            JOIN cliente c ON c.id_cliente = p.id_cliente
+            JOIN direccion d ON d.id_direccion = p.id_direccion_entrega
+            JOIN colonia col ON col.id_colonia = d.id_colonia
+            JOIN municipio m ON m.id_municipio = col.id_municipio
+            JOIN entidad_federativa ef ON ef.id_entidad_fede = m.id_entidad_fede
+            JOIN detalle_pedido dp ON dp.id_pedido = p.id_pedido
+            JOIN producto pr ON pr.id_producto = dp.id_producto
+            LEFT JOIN precio_producto pp ON pp.id_precio = dp.id_precio
+            WHERE {where_sql}
+            GROUP BY p.id_pedido, p.folio, fecha_venta, c.nombre_cliente,
+                     d.calle, d.num_exterior, d.num_interior, col.nombre_colonia,
+                     col.codigo_postal, m.nombre_municipio, ef.nombre_entidad_fede, p.origen_pedido
+            ORDER BY fecha_venta DESC, p.id_pedido DESC
         """
 
-        for fila in self.controller.db.consultar(query, params):
+        for fila in self.controller.db.consultar(query, tuple(params)):
             unidad = "L" if fila["tipo_producto"] == "GAS_ESTACIONARIO" else "pzas"
-            self.tabla.insert("", "end", values=(
-                fila["folio"],
-                fila["fecha_fmt"],
-                fila["nombre_cliente"],
-                f"{float(fila['total_cantidad']):.2f} {unidad}",
-                fila["origen_pedido"],
-                f"${float(fila['total_calculado']):,.2f}"
-            ))
+            self.tabla.insert(
+                "",
+                "end",
+                values=(
+                    fila["folio"],
+                    formatear_fecha(fila["fecha_venta"], "%d/%m/%Y %H:%M"),
+                    fila["nombre_cliente"],
+                    armar_direccion(fila),
+                    f"{float(fila['total_cantidad'] or 0):.2f} {unidad}",
+                    fila["origen_pedido"],
+                    f"${float(fila['total_monto'] or 0):,.2f}",
+                ),
+            )
 
     def tkraise(self, *args, **kwargs):
         super().tkraise(*args, **kwargs)

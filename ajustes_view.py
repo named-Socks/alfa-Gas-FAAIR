@@ -1,7 +1,9 @@
+import os
 from datetime import datetime
 import customtkinter as ctk
-from PIL import Image
 from tkinter import filedialog, messagebox
+from PIL import Image
+from database import ComboBuscable
 
 
 class ModalCambiarContrasena(ctk.CTkToplevel):
@@ -13,30 +15,23 @@ class ModalCambiarContrasena(ctk.CTkToplevel):
         self.identificador_admin = identificador_admin
 
         self.title("Seguridad de usuario - Alfa Gas")
-        self.geometry("480x540")
+        self.geometry("480x510")
         self.resizable(False, False)
         self.configure(fg_color="#F4F6F7")
         self.transient(parent.winfo_toplevel())
+        self.bind("<Escape>", lambda _: self.destroy())
 
-        # Encabezado verde institucional de la ventana emergente
-        header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=68)
+        header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=72)
         header.pack(fill="x", side="top")
         header.pack_propagate(False)
         ctk.CTkLabel(
             header,
-            text="🔒  Cambiar contraseña",
-            font=("Arial", 20, "bold"),
+            text="🔒 Cambiar contraseña",
+            font=("Arial", 22, "bold"),
             text_color="#FFFFFF"
         ).pack(side="left", padx=24)
 
-        # Contenedor blanco principal
-        card = ctk.CTkFrame(
-            self,
-            fg_color="#FFFFFF",
-            corner_radius=12,
-            border_width=1,
-            border_color="#D5DBDB"
-        )
+        card = ctk.CTkFrame(self, fg_color="#FFFFFF", corner_radius=12, border_width=1, border_color="#D5DBDB")
         card.pack(fill="both", expand=True, padx=20, pady=18)
 
         ctk.CTkLabel(
@@ -61,7 +56,6 @@ class ModalCambiarContrasena(ctk.CTkToplevel):
         )
         self.lbl_error.pack(pady=(12, 6), padx=20)
 
-        # Botones inferiores
         fila_botones = ctk.CTkFrame(card, fg_color="transparent")
         fila_botones.pack(fill="x", side="bottom", padx=24, pady=(8, 20))
         fila_botones.grid_columnconfigure((0, 1), weight=1)
@@ -69,48 +63,45 @@ class ModalCambiarContrasena(ctk.CTkToplevel):
         ctk.CTkButton(
             fila_botones,
             text="Cancelar",
-            height=42,
+            height=44,
             fg_color="#FFFFFF",
-            text_color="#2C3E50",
-            border_width=1,
-            border_color="#BDC3C7",
+            text_color="#1E293B",
+            border_width=1.5,
+            border_color="#94A3B8",
             hover_color="#E9ECEF",
             font=("Arial", 16, "bold"),
-            corner_radius=8,
+            corner_radius=10,
             command=self.destroy
         ).grid(row=0, column=0, padx=(0, 6), sticky="ew")
 
         ctk.CTkButton(
             fila_botones,
             text="Guardar contraseña",
-            height=42,
+            height=44,
             fg_color="#214328",
             text_color="#FFFFFF",
             hover_color="#18321E",
             font=("Arial", 16, "bold"),
-            corner_radius=8,
+            corner_radius=10,
             command=self.guardar
         ).grid(row=0, column=1, padx=(6, 0), sticky="ew")
 
         self.after(60, self._centrar_y_enfocar)
 
     def _crear_campo_password(self, parent, etiqueta):
-        ctk.CTkLabel(
-            parent,
-            text=etiqueta,
-            font=("Arial", 16, "bold"),
-            text_color="#2C3E50"
-        ).pack(anchor="w", padx=24, pady=(10, 4))
-
+        ctk.CTkLabel(parent, text=etiqueta, font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", padx=24, pady=(10, 4)
+        )
         fila = ctk.CTkFrame(parent, fg_color="transparent")
         fila.pack(fill="x", padx=24)
 
         entry = ctk.CTkEntry(
             fila,
-            height=42,
+            height=44,
             font=("Arial", 16),
-            corner_radius=8,
-            border_color="#BDC3C7",
+            corner_radius=10,
+            border_width=2,
+            border_color="#214328",
             show="•"
         )
         entry.pack(side="left", fill="x", expand=True, padx=(0, 6))
@@ -118,17 +109,16 @@ class ModalCambiarContrasena(ctk.CTkToplevel):
         btn_ojo = ctk.CTkButton(
             fila,
             text="👁️",
-            width=42,
-            height=42,
+            width=44,
+            height=44,
             font=("Arial", 16),
-            corner_radius=8,
+            corner_radius=10,
             fg_color="#E9ECEF",
-            text_color="#2C3E50",
+            text_color="#1E293B",
             hover_color="#D5DBDB"
         )
         btn_ojo.configure(command=lambda e=entry, b=btn_ojo: self._alternar_visibilidad(e, b))
         btn_ojo.pack(side="right")
-
         return entry
 
     def _alternar_visibilidad(self, entry, boton):
@@ -156,20 +146,14 @@ class ModalCambiarContrasena(ctk.CTkToplevel):
         if not actual or not nueva or not confirmar:
             self.lbl_error.configure(text="Completa los tres campos antes de guardar.")
             return
-
         if len(nueva) < 5:
             self.lbl_error.configure(text="La nueva contraseña debe tener al menos 5 caracteres.")
             return
-
         if nueva != confirmar:
             self.lbl_error.configure(text="La nueva contraseña y su confirmación no coinciden.")
             return
 
-        exito, mensaje = self.db.cambiar_contrasena_admin(
-            self.identificador_admin,
-            actual,
-            nueva
-        )
+        exito, mensaje = self.db.cambiar_contrasena_admin(self.identificador_admin, actual, nueva)
         if exito:
             self.destroy()
             messagebox.showinfo("Contraseña actualizada", mensaje)
@@ -177,127 +161,253 @@ class ModalCambiarContrasena(ctk.CTkToplevel):
             self.lbl_error.configure(text=mensaje)
 
 
+class ModalAgregarAdministrador(ctk.CTkToplevel):
+    """Ventana emergente para dar de alta administradores desde el Administrador General."""
+
+    def __init__(self, parent, db):
+        super().__init__(parent)
+        self.db = db
+        self._sucursales_map = {}
+
+        self.title("Nuevo administrador - Alfa Gas")
+        self.geometry("540x670")
+        self.resizable(False, False)
+        self.configure(fg_color="#F4F6F7")
+        self.transient(parent.winfo_toplevel())
+        self.bind("<Escape>", lambda _: self.destroy())
+
+        header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=72)
+        header.pack(fill="x", side="top")
+        header.pack_propagate(False)
+        ctk.CTkLabel(
+            header,
+            text="➕ Nuevo administrador",
+            font=("Arial", 22, "bold"),
+            text_color="#FFFFFF"
+        ).pack(side="left", padx=24)
+
+        card = ctk.CTkFrame(self, fg_color="#FFFFFF", corner_radius=12, border_width=1, border_color="#D5DBDB")
+        card.pack(fill="both", expand=True, padx=20, pady=16)
+
+        self.entry_nombre = self._crear_input(card, "Nombre completo", "Ej. Carlos Méndez")
+        self.entry_usuario = self._crear_input(card, "Nombre de usuario (máx. 20 caracteres)", "Ej. cmendez")
+        self.entry_telefono = self._crear_input(card, "Teléfono", "Ej. 4491234567")
+        self.entry_correo = self._crear_input(card, "Correo electrónico (opcional)", "Ej. carlos@alfagas.mx")
+
+        ctk.CTkLabel(card, text="Sucursal asignada", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", padx=24, pady=(10, 4)
+        )
+        self.combo_sucursal = ComboBuscable(
+            card,
+            values=["Cargando sucursales..."],
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15)
+        )
+        self.combo_sucursal.pack(fill="x", padx=24)
+
+        self.entry_pass = self._crear_input(card, "Contraseña inicial (mínimo 5 caracteres)", "••••••••", oculto=True)
+
+        self.lbl_error = ctk.CTkLabel(
+            card,
+            text="",
+            font=("Arial", 14, "bold"),
+            text_color="#C0392B",
+            wraplength=450,
+            justify="center"
+        )
+        self.lbl_error.pack(pady=(10, 4), padx=20)
+
+        fila_botones = ctk.CTkFrame(card, fg_color="transparent")
+        fila_botones.pack(fill="x", side="bottom", padx=24, pady=(8, 18))
+        fila_botones.grid_columnconfigure((0, 1), weight=1)
+
+        ctk.CTkButton(
+            fila_botones,
+            text="Cancelar",
+            height=44,
+            fg_color="#FFFFFF",
+            text_color="#1E293B",
+            border_width=1.5,
+            border_color="#94A3B8",
+            hover_color="#E9ECEF",
+            font=("Arial", 16, "bold"),
+            corner_radius=10,
+            command=self.destroy
+        ).grid(row=0, column=0, padx=(0, 6), sticky="ew")
+
+        ctk.CTkButton(
+            fila_botones,
+            text="Crear administrador",
+            height=44,
+            fg_color="#214328",
+            text_color="#FFFFFF",
+            hover_color="#18321E",
+            font=("Arial", 16, "bold"),
+            corner_radius=10,
+            command=self.guardar
+        ).grid(row=0, column=1, padx=(6, 0), sticky="ew")
+
+        self._cargar_sucursales()
+        self.after(60, self._centrar)
+
+    def _crear_input(self, parent, etiqueta, placeholder, oculto=False):
+        ctk.CTkLabel(parent, text=etiqueta, font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", padx=24, pady=(10, 4)
+        )
+        entry = ctk.CTkEntry(
+            parent,
+            height=44,
+            font=("Arial", 16),
+            corner_radius=10,
+            border_width=2,
+            border_color="#214328",
+            placeholder_text=placeholder,
+            show="•" if oculto else ""
+        )
+        entry.pack(fill="x", padx=24)
+        return entry
+
+    def _cargar_sucursales(self):
+        sucursales = self.db.obtener_sucursales()
+        self._sucursales_map = {"Todas las sucursales (Administrador General)": None}
+        opciones = ["Todas las sucursales (Administrador General)"]
+        for s in sucursales:
+            etiq = f"{s['id_sucursal']} - {s['nombre_sucursal']}"
+            self._sucursales_map[etiq] = s["id_sucursal"]
+            opciones.append(etiq)
+        self.combo_sucursal.configure(values=opciones)
+        self.combo_sucursal.set(opciones[1] if len(opciones) > 1 else opciones[0])
+
+    def _centrar(self):
+        self.update_idletasks()
+        master = self.master.winfo_toplevel()
+        x = master.winfo_rootx() + (master.winfo_width() - self.winfo_width()) // 2
+        y = master.winfo_rooty() + (master.winfo_height() - self.winfo_height()) // 2
+        self.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        self.grab_set()
+        self.entry_nombre.focus_set()
+
+    def guardar(self):
+        nombre = self.entry_nombre.get().strip()
+        usuario = self.entry_usuario.get().strip()
+        telefono = self.entry_telefono.get().strip()
+        correo = self.entry_correo.get().strip()
+        contrasena = self.entry_pass.get()
+        suc_sel = self.combo_sucursal.get()
+
+        if not nombre or not usuario or not telefono or not contrasena:
+            self.lbl_error.configure(text="Completa nombre, usuario, teléfono y contraseña.")
+            return
+        if len(usuario) > 20:
+            self.lbl_error.configure(text="El nombre de usuario no puede superar 20 caracteres.")
+            return
+        if len(contrasena) < 5:
+            self.lbl_error.configure(text="La contraseña debe tener al menos 5 caracteres.")
+            return
+        if suc_sel not in self._sucursales_map:
+            self.lbl_error.configure(text="Selecciona una sucursal válida de la lista.")
+            return
+
+        ok, msg = self.db.crear_administrador(
+            nombre, usuario, telefono, correo, contrasena, self._sucursales_map[suc_sel]
+        )
+        if ok:
+            self.destroy()
+            messagebox.showinfo("Administrador creado", msg)
+        else:
+            self.lbl_error.configure(text=msg)
+
+
 class AjustesView(ctk.CTkFrame):
     def __init__(self, parent, controller):
         super().__init__(parent, fg_color="transparent")
         self.controller = controller
         self._modal_pass = None
+        self._modal_admin = None
 
-        # Barra superior verde
         header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=88)
         header.pack(fill="x", side="top")
 
-        img_icono = Image.open("/home/jayb/Documentos/GitHub/alfa-Gas-FAAIR/alfaGasIcono.png")
-        self.icono_alfa = ctk.CTkImage(light_image=img_icono, dark_image=img_icono, size=(209, 71.33))
-
-        ctk.CTkLabel(
-            header,
-            image=self.icono_alfa,
-            text="   Configuración y ajustes",
-            compound="left",
-            font=("Arial", 28, "bold"),
-            text_color="#FFFFFF"
-        ).pack(side="left", padx=35, pady=22)
+        ruta_icono = os.path.join(os.path.dirname(os.path.abspath(__file__)), "alfaGasIcono.png")
+        if os.path.exists(ruta_icono):
+            img_icono = Image.open(ruta_icono)
+            self.icono_alfa = ctk.CTkImage(light_image=img_icono, dark_image=img_icono, size=(209, 71))
+            ctk.CTkLabel(
+                header,
+                image=self.icono_alfa,
+                text="   Configuración y ajustes",
+                compound="left",
+                font=("Arial", 28, "bold"),
+                text_color="#FFFFFF"
+            ).pack(side="left", padx=35, pady=18)
+        else:
+            ctk.CTkLabel(
+                header,
+                text="🔥 ALFA GAS      Configuración y ajustes",
+                font=("Arial", 28, "bold"),
+                text_color="#FFFFFF"
+            ).pack(side="left", padx=35, pady=22)
 
         ctk.CTkButton(
             header,
-            text="Regresar a inicio 🏠",
+            text="Menú 🏠",
             fg_color="#F8F9FA",
             text_color="#214328",
             hover_color="#E2E6EA",
-            font=("Arial", 16, "bold"),
-            height=42,
-            corner_radius=20,
+            font=("Arial", 20, "bold"),
+            width=165,
+            height=52,
+            corner_radius=24,
             command=lambda: self.controller.mostrar_pantalla("menu")
         ).pack(side="right", padx=35)
 
-        self.lbl_admin = ctk.CTkLabel(header, text="", font=("Arial", 16, "bold"), text_color="#FFFFFF")
-        self.lbl_admin.pack(side="right", padx=12)
-
-        # Área central para mantener las 4 tarjetas centradas y con altura equilibrada
-        area_central = ctk.CTkFrame(self, fg_color="transparent")
-        area_central.pack(fill="both", expand=True)
-
-        main_frame = ctk.CTkFrame(area_central, fg_color="transparent")
-        main_frame.place(relx=0.5, rely=0.48, anchor="center")
-
-        main_frame.grid_rowconfigure(0, weight=1, uniform="cards_row")
-        main_frame.grid_columnconfigure((0, 1, 2, 3), weight=1, uniform="cards_col")
-
-        # --------------------------------------------------------------
-        # TARJETA 1: Configuración de precios
-        # --------------------------------------------------------------
-        card_precio = self._crear_tarjeta(main_frame, 0, "Configuración de precios")
-
-        self.lbl_precio_actual = ctk.CTkLabel(
-            card_precio,
-            text="Precio actual por litro de gas\n$00.00",
-            font=("Arial", 17),
-            text_color="#2C3E50",
-            justify="center"
+        self.lbl_admin = ctk.CTkLabel(
+            header,
+            text="",
+            font=("Arial", 22, "bold"),
+            text_color="#FFFFFF"
         )
-        self.lbl_precio_actual.pack(pady=(35, 16))
+        self.lbl_admin.pack(side="right", padx=16)
 
-        fila_nuevo_precio = ctk.CTkFrame(card_precio, fg_color="transparent")
-        fila_nuevo_precio.pack(pady=6)
-        ctk.CTkLabel(
-            fila_nuevo_precio,
-            text="Nuevo precio: $",
-            font=("Arial", 16, "bold"),
-            text_color="#2C3E50"
-        ).pack(side="left")
-        self.entry_nuevo_precio = ctk.CTkEntry(
-            fila_nuevo_precio,
-            placeholder_text="00.00",
-            width=100,
-            height=40,
-            font=("Arial", 16),
-            justify="center"
-        )
-        self.entry_nuevo_precio.pack(side="left")
-        self.entry_nuevo_precio.bind("<Return>", lambda _: self.guardar_nuevo_precio())
+        main_frame = ctk.CTkFrame(self, fg_color="transparent")
+        main_frame.pack(fill="both", expand=True, padx=40, pady=40)
 
-        ctk.CTkButton(
-            card_precio,
-            text="Guardar nuevo precio",
-            fg_color="#FFFFFF",
-            text_color="#214328",
-            border_width=2,
-            border_color="#214328",
-            hover_color="#E9ECEF",
-            font=("Arial", 16, "bold"),
-            height=46,
-            corner_radius=0,
-            command=self.guardar_nuevo_precio
-        ).pack(side="bottom", pady=24, padx=22, fill="x")
+        for i in range(3):
+            main_frame.grid_columnconfigure(i, weight=1, uniform="cards_ajustes")
 
-        # --------------------------------------------------------------
-        # TARJETA 2: Conexión con WhatsApp
-        # --------------------------------------------------------------
-        card_wa = self._crear_tarjeta(main_frame, 1, "Conexión con WhatsApp")
-
+        # Tarjeta 1: Conexión con WhatsApp
+        card_wa = self._crear_tarjeta(main_frame, 0, "Conexión con WhatsApp")
         ctk.CTkLabel(
             card_wa,
-            text="Número:\n+52 449 000 00 00\n\nApi key:\n[**********] 👁️",
-            font=("Arial", 17),
-            text_color="#2C3E50",
+            text="Número:\n+52 449 000 00 00\n\nAPI Key:\n[**********] 👁️",
+            font=("Arial", 16),
+            text_color="#1E293B",
             justify="center"
-        ).pack(pady=(35, 10))
+        ).pack(pady=45)
 
-        # --------------------------------------------------------------
-        # TARJETA 3: Seguridad de usuario
-        # --------------------------------------------------------------
-        card_seg = self._crear_tarjeta(main_frame, 2, "Seguridad de usuario")
-
+        # Tarjeta 2: Seguridad de usuario
+        card_seg = self._crear_tarjeta(main_frame, 1, "Seguridad de usuario")
         self.lbl_usuario_seg = ctk.CTkLabel(
             card_seg,
-            text="Usuario:\nadmin\n\nContraseña:\n••••••••••",
-            font=("Arial", 17),
-            text_color="#2C3E50",
-            justify="center",
-            wraplength=240
+            text="Usuario: admin\n\nRol: Administrador",
+            font=("Arial", 16),
+            text_color="#1E293B",
+            justify="center"
         )
-        self.lbl_usuario_seg.pack(pady=(35, 10))
+        self.lbl_usuario_seg.pack(pady=(30, 15))
+
+        self.btn_nuevo_admin = ctk.CTkButton(
+            card_seg,
+            text="➕ Nuevo administrador",
+            fg_color="#214328",
+            text_color="#FFFFFF",
+            hover_color="#18321E",
+            font=("Arial", 16, "bold"),
+            height=44,
+            corner_radius=10,
+            command=self._abrir_nuevo_admin
+        )
 
         ctk.CTkButton(
             card_seg,
@@ -308,25 +418,22 @@ class AjustesView(ctk.CTkFrame):
             border_color="#214328",
             hover_color="#E9ECEF",
             font=("Arial", 16, "bold"),
-            height=46,
-            corner_radius=0,
-            command=self.abrir_modal_contrasena
-        ).pack(side="bottom", pady=24, padx=22, fill="x")
+            height=44,
+            corner_radius=10,
+            command=self._abrir_cambiar_pass
+        ).pack(side="bottom", pady=20, padx=24, fill="x")
 
-        # --------------------------------------------------------------
-        # TARJETA 4: Base de datos local (Respaldo manual)
-        # --------------------------------------------------------------
-        card_bd = self._crear_tarjeta(main_frame, 3, "Base de datos local")
-
+        # Tarjeta 3: Base de datos local
+        card_bd = self._crear_tarjeta(main_frame, 2, "Base de datos local")
         self.lbl_ultimo_respaldo = ctk.CTkLabel(
             card_bd,
-            text="Último respaldo:\n00/00/0000",
-            font=("Arial", 17),
-            text_color="#2C3E50",
+            text="Último respaldo:\nSin respaldos aún",
+            font=("Arial", 16),
+            text_color="#1E293B",
             justify="center",
-            wraplength=240
+            wraplength=260
         )
-        self.lbl_ultimo_respaldo.pack(pady=(35, 10))
+        self.lbl_ultimo_respaldo.pack(pady=45)
 
         ctk.CTkButton(
             card_bd,
@@ -337,103 +444,64 @@ class AjustesView(ctk.CTkFrame):
             border_color="#214328",
             hover_color="#E9ECEF",
             font=("Arial", 16, "bold"),
-            height=46,
-            corner_radius=0,
+            height=44,
+            corner_radius=10,
             command=self.guardar_respaldo_manual
-        ).pack(side="bottom", pady=24, padx=22, fill="x")
+        ).pack(side="bottom", pady=20, padx=24, fill="x")
 
     def _crear_tarjeta(self, parent, columna, titulo):
         card = ctk.CTkFrame(
             parent,
             fg_color="#FFFFFF",
-            border_width=1,
-            border_color="#BDC3C7",
-            width=285,
-            height=380
+            border_width=1.5,
+            border_color="#CBD5E1",
+            corner_radius=14,
+            height=360
         )
-        card.grid(row=0, column=columna, padx=12, pady=10, sticky="nsew")
-        card.pack_propagate(False)
+        card.grid(row=0, column=columna, padx=18, pady=20, sticky="nsew")
+        card.grid_propagate(False)
 
-        card_header = ctk.CTkFrame(card, fg_color="#214328", corner_radius=0, height=58)
+        card_header = ctk.CTkFrame(card, fg_color="#214328", corner_radius=0, height=56)
         card_header.pack(fill="x", side="top")
-        card_header.pack_propagate(False)
         ctk.CTkLabel(
             card_header,
             text=titulo,
-            font=("Arial", 18, "bold"),
+            font=("Arial", 17, "bold"),
             text_color="#FFFFFF"
-        ).pack(expand=True)
-
+        ).pack(pady=14)
         return card
 
     def _actualizar_datos_pantalla(self):
-        precio = self.controller.db.obtener_precio_vigente()
-        texto_precio = f"${float(precio):.2f}" if precio is not None else "$00.00"
-        self.lbl_precio_actual.configure(text=f"Precio actual por litro de gas\n{texto_precio}")
+        identificador = self.controller.admin_actual or "admin"
+        info = self.controller.db.obtener_info_admin(identificador)
+        usuario_mostrar = info["nombre_usuario_adm"] if info else identificador
+        es_general = self.controller.db.es_admin_general(identificador)
+        rol_txt = "Administrador General" if es_general else "Administrador de Sucursal"
 
-        info_admin = self.controller.db.obtener_info_admin(self.controller.admin_actual)
-        if info_admin:
-            usuario_mostrar = info_admin["nombre_usuario_adm"]
+        self.lbl_usuario_seg.configure(text=f"Usuario: {usuario_mostrar}\n\nRol: {rol_txt}")
+
+        if es_general:
+            self.btn_nuevo_admin.pack(side="bottom", pady=(0, 10), padx=24, fill="x")
         else:
-            usuario_mostrar = self.controller.admin_actual or "admin"
-
-        self.lbl_usuario_seg.configure(
-            text=f"Usuario:\n{usuario_mostrar}\n\nContraseña:\n••••••••••"
-        )
+            self.btn_nuevo_admin.pack_forget()
 
         fecha_respaldo = self.controller.db.obtener_fecha_ultimo_respaldo()
         self.lbl_ultimo_respaldo.configure(
-            text=f"Último respaldo:\n{fecha_respaldo}" if fecha_respaldo else "Último respaldo:\n00/00/0000"
+            text=f"Último respaldo:\n{fecha_respaldo}" if fecha_respaldo else "Último respaldo:\nSin respaldos aún"
         )
 
-    def abrir_modal_contrasena(self):
-        if not self.controller.admin_actual:
-            messagebox.showwarning("Sesión no detectada", "Inicia sesión nuevamente para cambiar tu contraseña.")
-            return
-
+    def _abrir_cambiar_pass(self):
         if self._modal_pass is not None and self._modal_pass.winfo_exists():
             self._modal_pass.focus()
             return
+        identificador = self.controller.admin_actual or "admin"
+        self._modal_pass = ModalCambiarContrasena(self, self.controller.db, identificador, identificador)
 
-        info_admin = self.controller.db.obtener_info_admin(self.controller.admin_actual)
-        if info_admin:
-            texto_cuenta = f"{info_admin['nombre_adm']} ({info_admin['nombre_usuario_adm']})"
-        else:
-            texto_cuenta = self.controller.admin_actual
-
-        self._modal_pass = ModalCambiarContrasena(
-            self,
-            db=self.controller.db,
-            identificador_admin=self.controller.admin_actual,
-            texto_cuenta=texto_cuenta
-        )
-
-    def guardar_nuevo_precio(self):
-        texto = self.entry_nuevo_precio.get().strip().replace("$", "").replace(",", ".")
-        if not texto:
-            messagebox.showwarning("Campo vacío", "Escribe el nuevo precio por litro antes de guardar.")
+    def _abrir_nuevo_admin(self):
+        if self._modal_admin is not None and self._modal_admin.winfo_exists():
+            self._modal_admin.focus()
             return
-
-        try:
-            nuevo_precio = round(float(texto), 2)
-        except ValueError:
-            messagebox.showwarning("Precio inválido", "Ingresa un número válido, por ejemplo: 10.50")
-            return
-
-        if nuevo_precio <= 0:
-            messagebox.showwarning("Precio inválido", "El precio por litro debe ser mayor a $0.00.")
-            return
-
-        exito, mensaje = self.controller.db.actualizar_precio_gas(
-            nuevo_precio,
-            nombre_admin=self.controller.admin_actual
-        )
-        if exito:
-            self.entry_nuevo_precio.delete(0, "end")
-            self._actualizar_datos_pantalla()
-            messagebox.showinfo("Precio actualizado", mensaje)
-        else:
-            messagebox.showerror("Error", mensaje)
+        self._modal_admin = ModalAgregarAdministrador(self, self.controller.db)
 
     def guardar_respaldo_manual(self):
         nombre_sugerido = f"respaldo_alfagas_{datetime.now().strftime('%Y%m%d_%H%M')}.sql"

@@ -1,172 +1,218 @@
+import os
 import csv
-from datetime import datetime
 import customtkinter as ctk
-from tkinter import ttk, filedialog, messagebox
-from database import formatear_fecha, texto_a_fecha, SelectorFecha
+from tkinter import ttk, messagebox, filedialog
 from PIL import Image
+from database import SelectorFecha, texto_a_fecha, formatear_fecha, ComboBuscable
 
 
 class ReportesView(ctk.CTkFrame):
     def __init__(self, parent, controller):
         super().__init__(parent, fg_color="transparent")
         self.controller = controller
+        self.datos_actuales = []
 
-        # Encabezado principal
         header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=88)
         header.pack(fill="x", side="top")
 
-        img_icono = Image.open("/home/jayb/Documentos/GitHub/alfa-Gas-FAAIR/alfaGasIcono.png")
-        self.icono_alfa = ctk.CTkImage(light_image=img_icono, dark_image=img_icono, size=(209, 71.33))
-
-        ctk.CTkLabel(
-            header,
-            image=self.icono_alfa,
-            text="   Reportes de ventas por zona",
-            compound="left",
-            font=("Arial", 28, "bold"),
-            text_color="#FFFFFF"
-        ).pack(side="left", padx=35, pady=22)
+        ruta_icono = os.path.join(os.path.dirname(os.path.abspath(__file__)), "alfaGasIcono.png")
+        if os.path.exists(ruta_icono):
+            img_icono = Image.open(ruta_icono)
+            self.icono_alfa = ctk.CTkImage(light_image=img_icono, dark_image=img_icono, size=(209, 71))
+            ctk.CTkLabel(
+                header,
+                image=self.icono_alfa,
+                text="   Reportes de ventas por zona",
+                compound="left",
+                font=("Arial", 28, "bold"),
+                text_color="#FFFFFF"
+            ).pack(side="left", padx=35, pady=18)
+        else:
+            ctk.CTkLabel(
+                header,
+                text="🔥 ALFA GAS      Reportes de ventas por zona",
+                font=("Arial", 28, "bold"),
+                text_color="#FFFFFF"
+            ).pack(side="left", padx=35, pady=22)
 
         ctk.CTkButton(
             header,
-            text="Regresar a inicio 🏠",
+            text="Menú 🏠",
             fg_color="#F8F9FA",
             text_color="#214328",
             hover_color="#E2E6EA",
-            font=("Arial", 16, "bold"),
-            height=42,
-            corner_radius=20,
+            font=("Arial", 20, "bold"),
+            width=165,
+            height=52,
+            corner_radius=24,
             command=lambda: self.controller.mostrar_pantalla("menu")
         ).pack(side="right", padx=35)
+
+        self.lbl_admin = ctk.CTkLabel(
+            header,
+            text="",
+            font=("Arial", 22, "bold"),
+            text_color="#FFFFFF"
+        )
+        self.lbl_admin.pack(side="right", padx=16)
 
         self.lbl_admin = ctk.CTkLabel(header, text="", font=("Arial", 16, "bold"), text_color="#FFFFFF")
         self.lbl_admin.pack(side="right", padx=12)
 
-        # Contenedor blanco principal
         main_frame = ctk.CTkFrame(self, fg_color="#FFFFFF", corner_radius=15)
         main_frame.pack(fill="both", expand=True, padx=20, pady=20)
 
-        # Barra superior dentro de la tarjeta: título de filtros + precio vigente + exportar (letra agrandada)
-        top_bar = ctk.CTkFrame(main_frame, fg_color="transparent")
-        top_bar.pack(fill="x", padx=20, pady=(16, 8))
+        # Panel de filtros rápidos por zona y fechas (tipografía uniforme Arial 16 / 44 px)
+        panel_filtros = ctk.CTkFrame(
+            main_frame,
+            fg_color="#EEF4F0",
+            border_width=1.5,
+            border_color="#B8CEBE",
+            corner_radius=12
+        )
+        panel_filtros.pack(fill="x", padx=20, pady=(16, 10))
+
+        encabezado_filtros = ctk.CTkFrame(panel_filtros, fg_color="transparent")
+        encabezado_filtros.pack(fill="x", padx=16, pady=(10, 4))
 
         ctk.CTkLabel(
-            top_bar,
-            text="Filtros rápidos",
-            font=("Arial", 17, "bold"),
-            text_color="#2C3E50"
+            encabezado_filtros,
+            text="Filtros rápidos por zona",
+            font=("Arial", 16, "bold"),
+            text_color="#1E293B"
         ).pack(side="left")
 
-        ctk.CTkButton(
-            top_bar,
-            text="📥 Exportar CSV",
-            fg_color="#214328",
-            hover_color="#18321E",
-            text_color="#FFFFFF",
-            font=("Arial", 16, "bold"),
-            height=42,
-            corner_radius=10,
-            command=self.exportar_csv
-        ).pack(side="right", padx=(16, 0))
-
         self.lbl_precio = ctk.CTkLabel(
-            top_bar,
-            text="Precio por litro: $0.00",
-            font=("Arial", 17, "bold"),
+            encabezado_filtros,
+            text="Precio por litro: $00.00",
+            font=("Arial", 16, "bold"),
             text_color="#214328"
         )
         self.lbl_precio.pack(side="right")
 
-        # Filtros desplegables conectados a MySQL (letra agrandada)
-        filtros_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
-        filtros_frame.pack(fill="x", padx=20)
+        # Fila 1: Estado, Ciudad, Colonia, Calle (con búsqueda al escribir y flecha blanca)
+        fila_zona = ctk.CTkFrame(panel_filtros, fg_color="transparent")
+        fila_zona.pack(fill="x", padx=16, pady=(4, 6))
+        fila_zona.grid_columnconfigure((0, 1, 2, 3), weight=1, uniform="rep_zona")
 
-        estilo_combo = {
-            "width": 195,
-            "height": 44,
-            "font": ("Arial", 16),
-            "dropdown_font": ("Arial", 16),
-            "fg_color": "#F8F9FA",
-            "text_color": "#2C3E50",
-            "button_color": "#D5DBDB",
-            "button_hover_color": "#BFC9CA"
-        }
-
-        self.combo_estado = ctk.CTkOptionMenu(
-            filtros_frame, values=["Estado: Todos"], command=self._al_cambiar_estado, **estilo_combo
+        self.combo_estado = ComboBuscable(
+            fila_zona,
+            values=["Estado: Todos"],
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15),
+            command=self._al_cambiar_estado
         )
-        self.combo_estado.pack(side="left", padx=(0, 10))
+        self.combo_estado.grid(row=0, column=0, padx=(0, 6), sticky="ew")
 
-        self.combo_ciudad = ctk.CTkOptionMenu(
-            filtros_frame, values=["Ciudad: Todas"], command=self._al_cambiar_ciudad, **estilo_combo
+        self.combo_municipio = ComboBuscable(
+            fila_zona,
+            values=["Ciudad: Todas"],
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15),
+            command=self._al_cambiar_municipio
         )
-        self.combo_ciudad.pack(side="left", padx=(0, 10))
+        self.combo_municipio.grid(row=0, column=1, padx=6, sticky="ew")
 
-        self.combo_colonia = ctk.CTkOptionMenu(
-            filtros_frame, values=["Colonia: Todas"], command=self._al_cambiar_colonia, **estilo_combo
+        self.combo_colonia = ComboBuscable(
+            fila_zona,
+            values=["Colonia: Todas"],
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15),
+            command=self._al_cambiar_colonia
         )
-        self.combo_colonia.pack(side="left", padx=(0, 10))
+        self.combo_colonia.grid(row=0, column=2, padx=6, sticky="ew")
 
-        self.combo_calle = ctk.CTkOptionMenu(
-            filtros_frame, values=["Calle: Todas"], command=lambda _: self.cargar_datos(), **estilo_combo
+        self.combo_calle = ComboBuscable(
+            fila_zona,
+            values=["Calle: Todas"],
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15),
+            command=lambda _: self.cargar_datos()
         )
-        self.combo_calle.pack(side="left")
+        self.combo_calle.grid(row=0, column=3, padx=(6, 0), sticky="ew")
 
-        # Sección media: Tarjetas de Resumen general + Filtro por fechas (letra agrandada)
-        mid_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
-        mid_frame.pack(fill="x", padx=20, pady=16)
+        # Fila 2: Desde, Hasta, Origen, Filtrar, Limpiar, Exportar CSV
+        fila_fechas = ctk.CTkFrame(panel_filtros, fg_color="transparent")
+        fila_fechas.pack(fill="x", padx=16, pady=(4, 12))
 
-        resumen_frame = ctk.CTkFrame(mid_frame, fg_color="transparent")
-        resumen_frame.pack(side="left")
-        ctk.CTkLabel(
-            resumen_frame,
-            text="Resumen general de la zona seleccionada",
+        ctk.CTkLabel(fila_fechas, text="Desde:", font=("Arial", 16, "bold"), text_color="#1E293B").pack(side="left", padx=(0, 6))
+        self.entry_desde = SelectorFecha(fila_fechas, placeholder="Desde", width=180, height=44, on_change=self.cargar_datos)
+        self.entry_desde.pack(side="left", padx=(0, 12))
+
+        ctk.CTkLabel(fila_fechas, text="Hasta:", font=("Arial", 16, "bold"), text_color="#1E293B").pack(side="left", padx=(0, 6))
+        self.entry_hasta = SelectorFecha(fila_fechas, placeholder="Hasta", width=180, height=44, on_change=self.cargar_datos)
+        self.entry_hasta.pack(side="left", padx=(0, 12))
+
+        self.combo_origen = ComboBuscable(
+            fila_fechas,
+            values=["Todos los orígenes", "WHATSAPP", "ADMIN"],
+            width=215,
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15),
+            command=lambda _: self.cargar_datos()
+        )
+        self.combo_origen.pack(side="left", padx=(0, 10))
+
+        ctk.CTkButton(
+            fila_fechas,
+            text="🔍 Filtrar",
+            width=110,
+            height=44,
+            fg_color="#ABEBC6",
+            hover_color="#82E0AA",
+            text_color="#18321E",
             font=("Arial", 16, "bold"),
-            text_color="#2C3E50"
-        ).pack(anchor="w", pady=(0, 6))
-
-        cards_row = ctk.CTkFrame(resumen_frame, fg_color="transparent")
-        cards_row.pack(anchor="w")
-
-        self.lbl_total_ingresos = self._crear_tarjeta_resumen(cards_row, "💰 Total de Ingresos", "$0.00")
-        self.lbl_total_litros = self._crear_tarjeta_resumen(cards_row, "⛽ Total de litros vendidos", "0.00 L")
-        self.lbl_total_pedidos = self._crear_tarjeta_resumen(cards_row, "📦 Total de pedidos", "0", ultimo=True)
-
-        fecha_frame = ctk.CTkFrame(mid_frame, fg_color="transparent")
-        fecha_frame.pack(side="right", anchor="s")
-        ctk.CTkLabel(
-            fecha_frame, text="Filtro por fecha", font=("Arial", 16, "bold"), text_color="#2C3E50"
-        ).pack(anchor="w", pady=(0, 6))
-
-        cont_fechas = ctk.CTkFrame(fecha_frame, fg_color="transparent")
-        cont_fechas.pack()
-        ctk.CTkLabel(cont_fechas, text="Desde:", font=("Arial", 16, "bold"), text_color="#2C3E50").pack(side="left", padx=(0, 5))
-        self.entry_desde = SelectorFecha(cont_fechas, placeholder="Desde", width=160, on_change=self.cargar_datos)
-        self._estilizar_selector_fecha(self.entry_desde)
-        self.entry_desde.pack(side="left")
-
-        ctk.CTkLabel(cont_fechas, text="Hasta:", font=("Arial", 16, "bold"), text_color="#2C3E50").pack(side="left", padx=(8, 5))
-        self.entry_hasta = SelectorFecha(cont_fechas, placeholder="Hasta", width=160, on_change=self.cargar_datos)
-        self._estilizar_selector_fecha(self.entry_hasta)
-        self.entry_hasta.pack(side="left")
+            corner_radius=10,
+            command=self.cargar_datos
+        ).pack(side="left", padx=(0, 8))
 
         ctk.CTkButton(
-            cont_fechas, text="🔄", width=44, height=44, font=("Arial", 18), corner_radius=8,
-            fg_color="#F5CBA7", text_color="#000", command=self.limpiar_filtros
-        ).pack(side="left", padx=(8, 4))
-        ctk.CTkButton(
-            cont_fechas, text="🔍", width=44, height=44, font=("Arial", 18), corner_radius=8,
-            fg_color="#ABEBC6", text_color="#000", command=self.cargar_datos
-        ).pack(side="left")
+            fila_fechas,
+            text="🔄 Limpiar",
+            width=110,
+            height=44,
+            fg_color="#F5CBA7",
+            hover_color="#F0B27A",
+            text_color="#1E293B",
+            font=("Arial", 16, "bold"),
+            corner_radius=10,
+            command=self.limpiar_filtros
+        ).pack(side="left", padx=(0, 8))
 
-        # Tabla principal desglosada por zona (tamaño de letra sin cambios)
+        ctk.CTkButton(
+            fila_fechas,
+            text="Exportar CSV 📥",
+            width=165,
+            height=44,
+            fg_color="#214328",
+            hover_color="#18321E",
+            text_color="#FFFFFF",
+            font=("Arial", 16, "bold"),
+            corner_radius=10,
+            command=self.exportar_csv
+        ).pack(side="right")
+
+        # Tarjetas KPI de totales
+        kpi_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
+        kpi_frame.pack(fill="x", padx=20, pady=(4, 10))
+
+        self.lbl_total_pedidos = self._crear_tarjeta_kpi(kpi_frame, "Total de Pedidos", "0")
+        self.lbl_total_litros = self._crear_tarjeta_kpi(kpi_frame, "Litros / Unidades Vendidas", "0.00")
+        self.lbl_total_ingresos = self._crear_tarjeta_kpi(kpi_frame, "Total de Ingresos", "$0.00")
+
+        # Tabla
         tabla_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
-        tabla_frame.pack(fill="both", expand=True, padx=20, pady=(0, 20))
+        tabla_frame.pack(fill="both", expand=True, padx=20, pady=(4, 18))
 
         scroll_y = ttk.Scrollbar(tabla_frame, orient="vertical")
         scroll_x = ttk.Scrollbar(tabla_frame, orient="horizontal")
 
-        columnas = ("ubicacion", "colonia", "calle", "fecha", "pedidos", "litros", "total")
+        columnas = ("estado", "municipio", "colonia", "calle", "pedidos", "litros", "ingresos", "ultima")
         self.tabla = ttk.Treeview(
             tabla_frame,
             columns=columnas,
@@ -177,210 +223,125 @@ class ReportesView(ctk.CTkFrame):
         scroll_y.config(command=self.tabla.yview)
         scroll_x.config(command=self.tabla.xview)
 
-        encabezados = [
-            ("ubicacion", "Ubicación", 160),
-            ("colonia", "Colonia", 200),
-            ("calle", "Calle", 210),
-            ("fecha", "Última venta", 150),
-            ("pedidos", "Pedidos", 110),
-            ("litros", "Litros", 135),
-            ("total", "Total Ingresos", 165),
-        ]
-        for col, texto, ancho in encabezados:
+        encabezados = ["Estado", "Ciudad / Municipio", "Colonia", "Calle", "Pedidos", "Cantidad Vendida", "Total Ingresos", "Última venta"]
+        anchos = [145, 165, 195, 220, 95, 155, 155, 135]
+
+        for col, texto, ancho in zip(columnas, encabezados, anchos):
             self.tabla.heading(col, text=texto)
-            self.tabla.column(col, width=ancho, minwidth=ancho, anchor="center")
+            self.tabla.column(col, anchor="center", width=ancho, minwidth=ancho)
 
         scroll_y.pack(side="right", fill="y")
         scroll_x.pack(side="bottom", fill="x")
         self.tabla.pack(side="left", fill="both", expand=True)
 
-    def _estilizar_selector_fecha(self, selector):
-        selector.configure(height=44)
-        selector.btn_fecha.configure(font=("Arial", 15))
-        selector.btn_limpiar.configure(width=26, height=26, font=("Arial", 13, "bold"))
-        original_set_fecha = selector.set_fecha
+    def _crear_tarjeta_kpi(self, parent, titulo, valor_inicial):
+        card = ctk.CTkFrame(parent, fg_color="#FDEDEC", corner_radius=12, border_width=1.5, border_color="#F5B7B1")
+        card.pack(side="left", fill="x", expand=True, padx=8)
+        ctk.CTkLabel(card, text=titulo, font=("Arial", 15, "bold"), text_color="#641E16").pack(pady=(10, 2))
+        lbl_val = ctk.CTkLabel(card, text=valor_inicial, font=("Arial", 24, "bold"), text_color="#922B21")
+        lbl_val.pack(pady=(0, 10))
+        return lbl_val
 
-        def set_fecha_grande(nueva_fecha):
-            original_set_fecha(nueva_fecha)
-            selector.btn_fecha.configure(
-                font=("Arial", 15, "bold" if nueva_fecha else "normal")
-            )
-
-        selector.set_fecha = set_fecha_grande
-
-    # ------------------------------------------------------------------
-    # Tarjeta individual para los indicadores totales
-    # ------------------------------------------------------------------
-    def _crear_tarjeta_resumen(self, parent, titulo, valor_inicial, ultimo=False):
-        card = ctk.CTkFrame(
-            parent,
-            fg_color="#FDEDEC",
-            corner_radius=12,
-            border_width=1,
-            border_color="#F1948A",
-            width=215,
-            height=88
-        )
-        card.pack(side="left", padx=(0, 0 if ultimo else 12))
-        card.pack_propagate(False)
-
-        ctk.CTkLabel(
-            card,
-            text=titulo,
-            font=("Arial", 15, "bold"),
-            text_color="#922B21"
-        ).pack(anchor="w", padx=14, pady=(10, 2))
-
-        lbl_valor = ctk.CTkLabel(
-            card,
-            text=valor_inicial,
-            font=("Arial", 24, "bold"),
-            text_color="#C0392B"
-        )
-        lbl_valor.pack(anchor="w", padx=14)
-        return lbl_valor
-
-    # ------------------------------------------------------------------
-    # Carga dinámica de filtros desde MySQL
-    # ------------------------------------------------------------------
-    def _cargar_opciones_filtros(self):
+    def _cargar_filtros_zona(self):
         estados = self.controller.db.consultar(
-            "SELECT nombre_entidad_fede FROM entidad_federativa ORDER BY nombre_entidad_fede"
+            "SELECT DISTINCT nombre_entidad_fede FROM entidad_federativa ORDER BY nombre_entidad_fede"
         )
-        lista_estados = ["Estado: Todos"] + [r["nombre_entidad_fede"] for r in estados]
-        self.combo_estado.configure(values=lista_estados)
-        if self.combo_estado.get() not in lista_estados:
-            self.combo_estado.set("Estado: Todos")
+        self.combo_estado.configure(values=["Estado: Todos"] + [e["nombre_entidad_fede"] for e in estados])
+        self._actualizar_municipios()
+        self._actualizar_colonias()
+        self._actualizar_calles()
 
-        self._recargar_ciudades()
-        self._recargar_colonias()
-        self._recargar_calles()
+    def _al_cambiar_estado(self, _val):
+        self.combo_municipio.set("Ciudad: Todas")
+        self.combo_colonia.set("Colonia: Todas")
+        self.combo_calle.set("Calle: Todas")
+        self._actualizar_municipios()
+        self._actualizar_colonias()
+        self._actualizar_calles()
+        self.cargar_datos()
 
-    def _recargar_ciudades(self):
-        estado = self.combo_estado.get()
-        if estado != "Estado: Todos":
+    def _al_cambiar_municipio(self, _val):
+        self.combo_colonia.set("Colonia: Todas")
+        self.combo_calle.set("Calle: Todas")
+        self._actualizar_colonias()
+        self._actualizar_calles()
+        self.cargar_datos()
+
+    def _al_cambiar_colonia(self, _val):
+        self.combo_calle.set("Calle: Todas")
+        self._actualizar_calles()
+        self.cargar_datos()
+
+    def _actualizar_municipios(self):
+        est = self.combo_estado.get()
+        if est and est != "Estado: Todos":
             filas = self.controller.db.consultar(
                 """
-                SELECT m.nombre_municipio
+                SELECT DISTINCT m.nombre_municipio
                 FROM municipio m
-                JOIN entidad_federativa ef ON m.id_entidad_fede = ef.id_entidad_fede
+                JOIN entidad_federativa ef ON ef.id_entidad_fede = m.id_entidad_fede
                 WHERE ef.nombre_entidad_fede = %s
                 ORDER BY m.nombre_municipio
                 """,
-                (estado,)
+                (est,)
             )
         else:
-            filas = self.controller.db.consultar(
-                "SELECT nombre_municipio FROM municipio ORDER BY nombre_municipio"
-            )
-        lista = ["Ciudad: Todas"] + [r["nombre_municipio"] for r in filas]
-        self.combo_ciudad.configure(values=lista)
-        if self.combo_ciudad.get() not in lista:
-            self.combo_ciudad.set("Ciudad: Todas")
+            filas = self.controller.db.consultar("SELECT DISTINCT nombre_municipio FROM municipio ORDER BY nombre_municipio")
+        self.combo_municipio.configure(values=["Ciudad: Todas"] + [f["nombre_municipio"] for f in filas])
 
-    def _recargar_colonias(self):
-        ciudad = self.combo_ciudad.get()
-        if ciudad != "Ciudad: Todas":
+    def _actualizar_colonias(self):
+        mun = self.combo_municipio.get()
+        if mun and mun != "Ciudad: Todas":
             filas = self.controller.db.consultar(
                 """
-                SELECT col.nombre_colonia
+                SELECT DISTINCT col.nombre_colonia
                 FROM colonia col
-                JOIN municipio m ON col.id_municipio = m.id_municipio
+                JOIN municipio m ON m.id_municipio = col.id_municipio
                 WHERE m.nombre_municipio = %s
                 ORDER BY col.nombre_colonia
                 """,
-                (ciudad,)
+                (mun,)
             )
         else:
-            filas = self.controller.db.consultar(
-                "SELECT nombre_colonia FROM colonia ORDER BY nombre_colonia"
-            )
-        lista = ["Colonia: Todas"] + [r["nombre_colonia"] for r in filas]
-        self.combo_colonia.configure(values=lista)
-        if self.combo_colonia.get() not in lista:
-            self.combo_colonia.set("Colonia: Todas")
+            filas = self.controller.db.consultar("SELECT DISTINCT nombre_colonia FROM colonia ORDER BY nombre_colonia")
+        self.combo_colonia.configure(values=["Colonia: Todas"] + [f["nombre_colonia"] for f in filas])
 
-    def _recargar_calles(self):
-        colonia = self.combo_colonia.get()
-        if colonia != "Colonia: Todas":
+    def _actualizar_calles(self):
+        col = self.combo_colonia.get()
+        if col and col != "Colonia: Todas":
             filas = self.controller.db.consultar(
                 """
                 SELECT DISTINCT d.calle
                 FROM direccion d
-                JOIN colonia col ON d.id_colonia = col.id_colonia
-                WHERE col.nombre_colonia = %s
+                JOIN colonia c ON c.id_colonia = d.id_colonia
+                WHERE c.nombre_colonia = %s AND d.calle IS NOT NULL AND d.calle <> ''
                 ORDER BY d.calle
                 """,
-                (colonia,)
+                (col,)
             )
         else:
             filas = self.controller.db.consultar(
-                "SELECT DISTINCT calle FROM direccion ORDER BY calle"
+                "SELECT DISTINCT calle FROM direccion WHERE calle IS NOT NULL AND calle <> '' ORDER BY calle"
             )
-        lista = ["Calle: Todas"] + [r["calle"] for r in filas]
-        self.combo_calle.configure(values=lista)
-        if self.combo_calle.get() not in lista:
-            self.combo_calle.set("Calle: Todas")
-
-    def _al_cambiar_estado(self, _):
-        self._recargar_ciudades()
-        self._recargar_colonias()
-        self._recargar_calles()
-        self.cargar_datos()
-
-    def _al_cambiar_ciudad(self, _):
-        self._recargar_colonias()
-        self._recargar_calles()
-        self.cargar_datos()
-
-    def _al_cambiar_colonia(self, _):
-        self._recargar_calles()
-        self.cargar_datos()
+        self.combo_calle.configure(values=["Calle: Todas"] + [f["calle"] for f in filas])
 
     def limpiar_filtros(self):
         self.combo_estado.set("Estado: Todos")
-        self._recargar_ciudades()
-        self._recargar_colonias()
-        self._recargar_calles()
+        self.combo_municipio.set("Ciudad: Todas")
+        self.combo_colonia.set("Colonia: Todas")
+        self.combo_calle.set("Calle: Todas")
         self.entry_desde.limpiar()
         self.entry_hasta.limpiar()
+        self.combo_origen.set("Todos los orígenes")
+        self._cargar_filtros_zona()
         self.cargar_datos()
 
-    def exportar_csv(self):
-        filas = [self.tabla.item(item, "values") for item in self.tabla.get_children()]
-        if not filas:
-            messagebox.showinfo("Sin datos", "No hay registros en la tabla para exportar.")
-            return
-
-        nombre_sugerido = f"reporte_zonas_{datetime.now().strftime('%Y%m%d_%H%M')}.csv"
-        ruta = filedialog.asksaveasfilename(
-            title="Exportar reporte por zona",
-            defaultextension=".csv",
-            initialfile=nombre_sugerido,
-            filetypes=[("Archivo CSV (Excel)", "*.csv"), ("Todos los archivos", "*.*")]
-        )
-        if not ruta:
-            return
-
-        try:
-            with open(ruta, "w", newline="", encoding="utf-8-sig") as archivo:
-                writer = csv.writer(archivo)
-                writer.writerow(["Ubicación", "Colonia", "Calle", "Última venta", "Pedidos", "Litros", "Total Ingresos"])
-                for fila in filas:
-                    writer.writerow(fila)
-            messagebox.showinfo("Exportación exitosa", f"El reporte se guardó en:\n{ruta}")
-        except Exception as e:
-            messagebox.showerror("Error al exportar", f"No se pudo guardar el archivo:\n{e}")
-
-    # ------------------------------------------------------------------
-    # Consulta principal de ventas agrupadas por zona
-    # ------------------------------------------------------------------
     def cargar_datos(self):
         try:
             desde = texto_a_fecha(self.entry_desde.get())
             hasta = texto_a_fecha(self.entry_hasta.get())
         except ValueError:
-            messagebox.showwarning("Fecha inválida", "Selecciona una fecha válida en el calendario.")
+            messagebox.showwarning("Fecha inválida", "Usa el formato dd/mm/aaaa.")
             return
 
         precio = self.controller.db.obtener_precio_vigente()
@@ -390,49 +351,55 @@ class ReportesView(ctk.CTkFrame):
 
         for item in self.tabla.get_children():
             self.tabla.delete(item)
+        self.datos_actuales.clear()
 
         sucursal = self.controller.id_sucursal_actual
         query = """
             SELECT
+                ef.nombre_entidad_fede AS estado,
                 m.nombre_municipio AS municipio,
                 col.nombre_colonia AS colonia,
                 d.calle AS calle,
-                COUNT(DISTINCT p.id_pedido) AS pedidos,
-                COALESCE(SUM(CASE WHEN prod.tipo_producto = 'GAS_ESTACIONARIO' THEN dp.cantidad_litros ELSE 0 END), 0) AS litros,
-                COALESCE(SUM(COALESCE(dp.subtotal, dp.cantidad_litros * COALESCE(dp.precio_unitario, pp.precio_producto))), 0) AS total,
-                MAX(COALESCE(p.fecha_entrega_real, p.fecha_registro)) AS ultima_venta
+                COUNT(DISTINCT p.id_pedido) AS total_pedidos,
+                COALESCE(SUM(dp.cantidad_litros), 0) AS total_cantidad,
+                COALESCE(SUM(COALESCE(dp.subtotal, dp.cantidad_litros * COALESCE(dp.precio_unitario, pp.precio_producto))), 0) AS total_ingresos,
+                MAX(DATE(COALESCE(p.fecha_entrega_real, p.fecha_registro))) AS ultima_venta
             FROM pedido p
             INNER JOIN direccion d ON p.id_direccion_entrega = d.id_direccion
             INNER JOIN colonia col ON d.id_colonia = col.id_colonia
             INNER JOIN municipio m ON col.id_municipio = m.id_municipio
             INNER JOIN entidad_federativa ef ON m.id_entidad_fede = ef.id_entidad_fede
             INNER JOIN detalle_pedido dp ON p.id_pedido = dp.id_pedido
-            INNER JOIN producto prod ON dp.id_producto = prod.id_producto
             LEFT JOIN precio_producto pp ON dp.id_precio = pp.id_precio
             WHERE p.estado_pedido = 'ENTREGADO'
               AND (%s IS NULL OR p.id_sucursal = %s)
         """
         params = [sucursal, sucursal]
 
-        estado = self.combo_estado.get()
-        if estado != "Estado: Todos":
+        est = self.combo_estado.get()
+        if est and est != "Estado: Todos":
             query += " AND ef.nombre_entidad_fede = %s"
-            params.append(estado)
+            params.append(est)
 
-        ciudad = self.combo_ciudad.get()
-        if ciudad != "Ciudad: Todas":
+        mun = self.combo_municipio.get()
+        if mun and mun != "Ciudad: Todas":
             query += " AND m.nombre_municipio = %s"
-            params.append(ciudad)
+            params.append(mun)
 
         colonia = self.combo_colonia.get()
-        if colonia != "Colonia: Todas":
+        if colonia and colonia != "Colonia: Todas":
             query += " AND col.nombre_colonia = %s"
             params.append(colonia)
 
         calle = self.combo_calle.get()
-        if calle != "Calle: Todas":
+        if calle and calle != "Calle: Todas":
             query += " AND d.calle = %s"
             params.append(calle)
+
+        origen = self.combo_origen.get()
+        if origen and origen != "Todos los orígenes":
+            query += " AND p.origen_pedido = %s"
+            params.append(origen)
 
         if desde:
             query += " AND DATE(COALESCE(p.fecha_entrega_real, p.fecha_registro)) >= %s"
@@ -441,38 +408,57 @@ class ReportesView(ctk.CTkFrame):
             query += " AND DATE(COALESCE(p.fecha_entrega_real, p.fecha_registro)) <= %s"
             params.append(hasta)
 
-        query += " GROUP BY m.nombre_municipio, col.nombre_colonia, d.calle ORDER BY total DESC"
+        query += """
+            GROUP BY ef.nombre_entidad_fede, m.nombre_municipio, col.nombre_colonia, d.calle
+            ORDER BY total_ingresos DESC
+        """
 
-        total_ingresos = 0.0
-        total_litros = 0.0
-        total_pedidos = 0
+        filas = self.controller.db.consultar(query, params)
+        suma_pedidos = 0
+        suma_cantidad = 0.0
+        suma_ingresos = 0.0
 
-        for fila in self.controller.db.consultar(query, params):
-            ingresos_fila = float(fila["total"] or 0)
-            litros_fila = float(fila["litros"] or 0)
-            pedidos_fila = int(fila["pedidos"] or 0)
+        for fila in filas:
+            cant = float(fila["total_cantidad"])
+            ing = float(fila["total_ingresos"])
+            ped = int(fila["total_pedidos"])
 
-            self.tabla.insert("", "end", values=(
+            suma_pedidos += ped
+            suma_cantidad += cant
+            suma_ingresos += ing
+
+            registro = (
+                fila["estado"],
                 fila["municipio"],
                 fila["colonia"],
                 fila["calle"] or "—",
-                formatear_fecha(fila["ultima_venta"]),
-                pedidos_fila,
-                f"{litros_fila:.2f} L",
-                f"${ingresos_fila:,.2f}"
-            ))
+                ped,
+                f"{cant:,.2f}",
+                f"${ing:,.2f}",
+                formatear_fecha(fila["ultima_venta"])
+            )
+            self.datos_actuales.append(registro)
+            self.tabla.insert("", "end", values=registro)
 
-            total_ingresos += ingresos_fila
-            total_litros += litros_fila
-            total_pedidos += pedidos_fila
+        self.lbl_total_pedidos.configure(text=str(suma_pedidos))
+        self.lbl_total_litros.configure(text=f"{suma_cantidad:,.2f}")
+        self.lbl_total_ingresos.configure(text=f"${suma_ingresos:,.2f}")
 
-        self.lbl_total_ingresos.configure(text=f"${total_ingresos:,.2f}")
-        self.lbl_total_litros.configure(text=f"{total_litros:.2f} L")
-        self.lbl_total_pedidos.configure(text=str(total_pedidos))
+    def exportar_csv(self):
+        if not self.datos_actuales:
+            messagebox.showinfo("Sin datos", "No hay registros para exportar.")
+            return
+        ruta = filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV", "*.csv")])
+        if ruta:
+            with open(ruta, "w", newline="", encoding="utf-8-sig") as f:
+                writer = csv.writer(f)
+                writer.writerow(["Estado", "Ciudad", "Colonia", "Calle", "Pedidos", "Cantidad Vendida", "Total Ingresos", "Última venta"])
+                writer.writerows(self.datos_actuales)
+            messagebox.showinfo("Exportado", "Reporte guardado correctamente.")
 
     def tkraise(self, *args, **kwargs):
         super().tkraise(*args, **kwargs)
         if self.controller.admin_actual:
             self.lbl_admin.configure(text=f"👤 {self.controller.admin_actual}")
-        self._cargar_opciones_filtros()
+        self._cargar_filtros_zona()
         self.cargar_datos()

@@ -1,8 +1,9 @@
+import os
 import re
 import customtkinter as ctk
 from tkinter import ttk, messagebox
-from database import armar_direccion
 from PIL import Image
+from database import armar_direccion, ComboBuscable, TooltipTabla
 
 
 class ModalNuevoPedido(ctk.CTkToplevel):
@@ -19,13 +20,12 @@ class ModalNuevoPedido(ctk.CTkToplevel):
         self._precio_actual = 0.0
 
         self.title("Nuevo pedido - Alfa Gas")
-        self.geometry("540x640")
+        self.geometry("560x660")
         self.resizable(False, False)
         self.configure(fg_color="#F4F6F7")
         self.transient(parent.winfo_toplevel())
         self.bind("<Escape>", lambda _: self.destroy())
 
-        # Barra superior
         header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=76)
         header.pack(fill="x", side="top")
         header.pack_propagate(False)
@@ -37,7 +37,6 @@ class ModalNuevoPedido(ctk.CTkToplevel):
             text_color="#FFFFFF"
         ).pack(side="left", padx=24)
 
-        # Contenedor blanco principal
         card = ctk.CTkFrame(
             self,
             fg_color="#FFFFFF",
@@ -47,76 +46,54 @@ class ModalNuevoPedido(ctk.CTkToplevel):
         )
         card.pack(fill="both", expand=True, padx=20, pady=18)
 
-        # Campo: Cliente
-        ctk.CTkLabel(
+        # Cliente (buscable al escribir nombre o teléfono)
+        ctk.CTkLabel(card, text="Cliente (escribe nombre o teléfono)", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", padx=24, pady=(18, 4)
+        )
+        self.combo_cliente = ComboBuscable(
             card,
-            text="Cliente",
-            font=("Arial", 16, "bold"),
-            text_color="#2C3E50"
-        ).pack(anchor="w", padx=24, pady=(18, 4))
-
-        self.var_cliente = ctk.StringVar(value="Cargando clientes...")
-        self.menu_cliente = ctk.CTkOptionMenu(
-            card,
-            variable=self.var_cliente,
             values=["Cargando clientes..."],
-            height=42,
-            font=("Arial", 15),
+            height=44,
+            font=("Arial", 16),
             dropdown_font=("Arial", 15),
-            fg_color="#F8F9FA",
-            text_color="#2C3E50",
-            button_color="#D5DBDB",
             command=self._al_cambiar_cliente
         )
-        self.menu_cliente.pack(fill="x", padx=24)
+        self.combo_cliente.pack(fill="x", padx=24)
 
-        # Dirección de entrega (informativa del cliente seleccionado)
-        ctk.CTkLabel(
-            card,
-            text="Dirección de entrega",
-            font=("Arial", 16, "bold"),
-            text_color="#2C3E50"
-        ).pack(anchor="w", padx=24, pady=(12, 4))
-
+        # Dirección de entrega
+        ctk.CTkLabel(card, text="Dirección de entrega", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", padx=24, pady=(12, 4)
+        )
         self.lbl_direccion = ctk.CTkLabel(
             card,
             text="Selecciona un cliente para ver su dirección",
-            font=("Arial", 14),
-            text_color="#566573",
+            font=("Arial", 15),
+            text_color="#374151",
             fg_color="#F8F9FA",
-            corner_radius=8,
+            corner_radius=10,
             anchor="w",
             padx=12,
             pady=10,
-            wraplength=430,
+            wraplength=450,
             justify="left"
         )
         self.lbl_direccion.pack(fill="x", padx=24)
 
-        # Campo: Producto
-        ctk.CTkLabel(
+        # Producto (buscable)
+        ctk.CTkLabel(card, text="Producto", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", padx=24, pady=(12, 4)
+        )
+        self.combo_producto = ComboBuscable(
             card,
-            text="Producto",
-            font=("Arial", 16, "bold"),
-            text_color="#2C3E50"
-        ).pack(anchor="w", padx=24, pady=(12, 4))
-
-        self.var_producto = ctk.StringVar(value="Cargando productos...")
-        self.menu_producto = ctk.CTkOptionMenu(
-            card,
-            variable=self.var_producto,
             values=["Cargando productos..."],
-            height=42,
-            font=("Arial", 15),
+            height=44,
+            font=("Arial", 16),
             dropdown_font=("Arial", 15),
-            fg_color="#F8F9FA",
-            text_color="#2C3E50",
-            button_color="#D5DBDB",
             command=self._al_cambiar_producto
         )
-        self.menu_producto.pack(fill="x", padx=24)
+        self.combo_producto.pack(fill="x", padx=24)
 
-        # Fila: Cantidad + Estatus inicial
+        # Cantidad + Estatus inicial
         fila_cant_est = ctk.CTkFrame(card, fg_color="transparent")
         fila_cant_est.pack(fill="x", padx=24, pady=(12, 0))
         fila_cant_est.grid_columnconfigure((0, 1), weight=1, uniform="cant_est")
@@ -127,16 +104,17 @@ class ModalNuevoPedido(ctk.CTkToplevel):
             col_cant,
             text="Cantidad (litros)",
             font=("Arial", 16, "bold"),
-            text_color="#2C3E50"
+            text_color="#1E293B"
         )
         self.lbl_cantidad.pack(anchor="w", pady=(0, 4))
         self.entry_cantidad = ctk.CTkEntry(
             col_cant,
-            height=42,
+            height=44,
             font=("Arial", 16),
             placeholder_text="Ej. 120",
-            corner_radius=8,
-            border_color="#BDC3C7"
+            corner_radius=10,
+            border_width=2,
+            border_color="#214328"
         )
         self.entry_cantidad.pack(fill="x")
         self.entry_cantidad.bind("<KeyRelease>", lambda _: self._recalcular_total())
@@ -148,46 +126,38 @@ class ModalNuevoPedido(ctk.CTkToplevel):
             col_est,
             text="Estatus inicial",
             font=("Arial", 16, "bold"),
-            text_color="#2C3E50"
+            text_color="#1E293B"
         ).pack(anchor="w", pady=(0, 4))
-        self.var_estado = ctk.StringVar(value="REGISTRADO")
-        self.menu_estado = ctk.CTkOptionMenu(
+        self.combo_estado = ComboBuscable(
             col_est,
-            variable=self.var_estado,
             values=["REGISTRADO", "ENTREGADO"],
-            height=42,
-            font=("Arial", 15),
-            dropdown_font=("Arial", 15),
-            fg_color="#F8F9FA",
-            text_color="#2C3E50",
-            button_color="#D5DBDB"
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15)
         )
-        self.menu_estado.pack(fill="x")
+        self.combo_estado.pack(fill="x")
 
-        # Resumen de precio y total estimado
-        resumen_box = ctk.CTkFrame(card, fg_color="#EAFAF1", corner_radius=8)
+        resumen_box = ctk.CTkFrame(card, fg_color="#EAFAF1", corner_radius=10)
         resumen_box.pack(fill="x", padx=24, pady=(16, 0))
 
         self.lbl_total = ctk.CTkLabel(
             resumen_box,
             text="Total estimado: $0.00",
-            font=("Arial", 17, "bold"),
+            font=("Arial", 18, "bold"),
             text_color="#214328"
         )
         self.lbl_total.pack(pady=10)
 
-        # Mensaje de validación
         self.lbl_error = ctk.CTkLabel(
             card,
             text="",
             font=("Arial", 14, "bold"),
             text_color="#C0392B",
-            wraplength=440,
+            wraplength=460,
             justify="center"
         )
         self.lbl_error.pack(pady=(10, 4), padx=20)
 
-        # Botones inferiores
         fila_botones = ctk.CTkFrame(card, fg_color="transparent")
         fila_botones.pack(fill="x", side="bottom", padx=24, pady=(8, 20))
         fila_botones.grid_columnconfigure((0, 1), weight=1)
@@ -197,12 +167,12 @@ class ModalNuevoPedido(ctk.CTkToplevel):
             text="Cancelar",
             height=44,
             fg_color="#FFFFFF",
-            text_color="#2C3E50",
-            border_width=1,
-            border_color="#BDC3C7",
+            text_color="#1E293B",
+            border_width=1.5,
+            border_color="#94A3B8",
             hover_color="#E9ECEF",
             font=("Arial", 16, "bold"),
-            corner_radius=8,
+            corner_radius=10,
             command=self.destroy
         ).grid(row=0, column=0, padx=(0, 6), sticky="ew")
 
@@ -214,7 +184,7 @@ class ModalNuevoPedido(ctk.CTkToplevel):
             text_color="#FFFFFF",
             hover_color="#18321E",
             font=("Arial", 16, "bold"),
-            corner_radius=8,
+            corner_radius=10,
             command=self.guardar
         ).grid(row=0, column=1, padx=(6, 0), sticky="ew")
 
@@ -231,7 +201,6 @@ class ModalNuevoPedido(ctk.CTkToplevel):
         self.entry_cantidad.focus_set()
 
     def _cargar_catalogos(self):
-        # 1. Clientes activos con dirección vigente
         sql_clientes = """
             SELECT
                 c.id_cliente,
@@ -265,15 +234,14 @@ class ModalNuevoPedido(ctk.CTkToplevel):
             opciones_cli.append(etiqueta)
 
         if opciones_cli:
-            self.menu_cliente.configure(values=opciones_cli)
-            self.var_cliente.set(opciones_cli[0])
+            self.combo_cliente.configure(values=opciones_cli)
+            self.combo_cliente.set(opciones_cli[0])
             self._al_cambiar_cliente(opciones_cli[0])
         else:
-            self.menu_cliente.configure(values=["Sin clientes con dirección"])
-            self.var_cliente.set("Sin clientes con dirección")
+            self.combo_cliente.configure(values=["Sin clientes con dirección"])
+            self.combo_cliente.set("Sin clientes con dirección")
             self.lbl_direccion.configure(text="Registra un cliente con dirección en el módulo Clientes primero.")
 
-        # 2. Productos activos y su precio vigente
         sql_productos = """
             SELECT
                 pr.id_producto,
@@ -298,12 +266,12 @@ class ModalNuevoPedido(ctk.CTkToplevel):
                 opciones_prod.append(etiqueta)
 
         if opciones_prod:
-            self.menu_producto.configure(values=opciones_prod)
-            self.var_producto.set(opciones_prod[0])
+            self.combo_producto.configure(values=opciones_prod)
+            self.combo_producto.set(opciones_prod[0])
             self._al_cambiar_producto(opciones_prod[0])
         else:
-            self.menu_producto.configure(values=["Sin productos activos"])
-            self.var_producto.set("Sin productos activos")
+            self.combo_producto.configure(values=["Sin productos activos"])
+            self.combo_producto.set("Sin productos activos")
 
     def _al_cambiar_cliente(self, seleccion):
         cli = self._clientes_map.get(seleccion)
@@ -340,12 +308,12 @@ class ModalNuevoPedido(ctk.CTkToplevel):
         return f"PED-{mayor + 1:04d}"
 
     def guardar(self):
-        cli = self._clientes_map.get(self.var_cliente.get())
+        cli = self._clientes_map.get(self.combo_cliente.get())
         if not cli:
             self.lbl_error.configure(text="Selecciona un cliente válido con dirección registrada.")
             return
 
-        prod = self._productos_map.get(self.var_producto.get())
+        prod = self._productos_map.get(self.combo_producto.get())
         if not prod or not prod.get("id_precio"):
             self.lbl_error.configure(text="Selecciona un producto que tenga precio vigente configurado.")
             return
@@ -360,7 +328,7 @@ class ModalNuevoPedido(ctk.CTkToplevel):
             self.lbl_error.configure(text="La cantidad debe ser mayor a cero.")
             return
 
-        estado = self.var_estado.get()
+        estado = self.combo_estado.get()
         precio_unit = float(prod["precio_producto"])
 
         conexion = self.db.conectar()
@@ -429,133 +397,161 @@ class PedidosView(ctk.CTkFrame):
         self.pedidos_map = {}
         self._modal_nuevo = None
 
-        # Navbar unificado
         header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=88)
         header.pack(fill="x", side="top")
 
-        img_icono = Image.open("/home/jayb/Documentos/GitHub/alfa-Gas-FAAIR/alfaGasIcono.png")
-        self.icono_alfa = ctk.CTkImage(light_image=img_icono, dark_image=img_icono, size=(209, 71.33))
-
-        ctk.CTkLabel(
-            header,
-            image=self.icono_alfa,
-            text="   Pedidos",
-            compound="left",
-            font=("Arial", 28, "bold"),
-            text_color="#FFFFFF"
-        ).pack(side="left", padx=35, pady=22)
+        ruta_icono = os.path.join(os.path.dirname(os.path.abspath(__file__)), "alfaGasIcono.png")
+        if os.path.exists(ruta_icono):
+            img_icono = Image.open(ruta_icono)
+            self.icono_alfa = ctk.CTkImage(light_image=img_icono, dark_image=img_icono, size=(209, 71))
+            ctk.CTkLabel(
+                header,
+                image=self.icono_alfa,
+                text="   Pedidos",
+                compound="left",
+                font=("Arial", 28, "bold"),
+                text_color="#FFFFFF"
+            ).pack(side="left", padx=35, pady=18)
+        else:
+            ctk.CTkLabel(
+                header,
+                text="🔥 ALFA GAS      Pedidos",
+                font=("Arial", 28, "bold"),
+                text_color="#FFFFFF"
+            ).pack(side="left", padx=35, pady=22)
 
         ctk.CTkButton(
             header,
-            text="Regresar a inicio 🏠",
+            text="Menú 🏠",
             fg_color="#F8F9FA",
             text_color="#214328",
             hover_color="#E2E6EA",
-            font=("Arial", 16, "bold"),
-            height=42,
-            corner_radius=20,
+            font=("Arial", 20, "bold"),
+            width=165,
+            height=52,
+            corner_radius=24,
             command=lambda: self.controller.mostrar_pantalla("menu")
         ).pack(side="right", padx=35)
+
+        self.lbl_admin = ctk.CTkLabel(
+            header,
+            text="",
+            font=("Arial", 22, "bold"),
+            text_color="#FFFFFF"
+        )
+        self.lbl_admin.pack(side="right", padx=16)
 
         self.lbl_admin = ctk.CTkLabel(header, text="", font=("Arial", 16, "bold"), text_color="#FFFFFF")
         self.lbl_admin.pack(side="right", padx=12)
 
-        self.lbl_precio = ctk.CTkLabel(
-            self,
-            text="Precio por litro: $00.00",
-            font=("Arial", 17, "bold"),
-            text_color="#214328"
-        )
-        self.lbl_precio.pack(pady=(12, 0))
-
-        # Contenedor principal
         main_frame = ctk.CTkFrame(self, fg_color="#FFFFFF", corner_radius=15)
-        main_frame.pack(fill="both", expand=True, padx=20, pady=(10, 20))
+        main_frame.pack(fill="both", expand=True, padx=20, pady=20)
 
-        # Barra de filtros (letra agrandada)
-        top_bar = ctk.CTkFrame(main_frame, fg_color="transparent")
-        top_bar.pack(fill="x", padx=20, pady=(18, 8))
+        # Panel uniforme de filtros
+        top_bar = ctk.CTkFrame(
+            main_frame,
+            fg_color="#EEF4F0",
+            border_width=1.5,
+            border_color="#B8CEBE",
+            corner_radius=12
+        )
+        top_bar.pack(fill="x", padx=20, pady=(18, 10))
 
         ctk.CTkLabel(
             top_bar,
-            text="Filtros rápidos:",
-            font=("Arial", 17, "bold"),
-            text_color="#2C3E50"
-        ).pack(side="left")
+            text="Filtros:",
+            font=("Arial", 16, "bold"),
+            text_color="#1E293B"
+        ).pack(side="left", padx=(16, 10), pady=12)
 
-        self.combo_estado = ctk.CTkOptionMenu(
+        self.combo_estado = ComboBuscable(
             top_bar,
             values=["Todos los estados", "REGISTRADO", "ENTREGADO", "CANCELADO", "FALLIDO"],
-            width=215,
+            width=230,
             height=44,
             font=("Arial", 16),
-            dropdown_font=("Arial", 16),
-            fg_color="#F8F9FA",
-            text_color="#2C3E50",
-            button_color="#D5DBDB",
+            dropdown_font=("Arial", 15),
             command=lambda _: self.cargar_datos()
         )
-        self.combo_estado.pack(side="left", padx=12)
+        self.combo_estado.pack(side="left", padx=(0, 10), pady=12)
 
-        self.combo_origen = ctk.CTkOptionMenu(
+        self.combo_origen = ComboBuscable(
             top_bar,
             values=["Todos los orígenes", "WHATSAPP", "ADMIN"],
-            width=215,
+            width=225,
             height=44,
             font=("Arial", 16),
-            dropdown_font=("Arial", 16),
-            fg_color="#F8F9FA",
-            text_color="#2C3E50",
-            button_color="#D5DBDB",
+            dropdown_font=("Arial", 15),
             command=lambda _: self.cargar_datos()
         )
-        self.combo_origen.pack(side="left", padx=8)
+        self.combo_origen.pack(side="left", padx=(0, 10), pady=12)
+
+        ctk.CTkButton(
+            top_bar,
+            text="🔄 Limpiar",
+            width=110,
+            height=44,
+            fg_color="#F5CBA7",
+            hover_color="#F0B27A",
+            text_color="#1E293B",
+            font=("Arial", 16, "bold"),
+            corner_radius=10,
+            command=self.limpiar_filtros
+        ).pack(side="left", padx=(0, 10), pady=12)
 
         self.entry_busqueda = ctk.CTkEntry(
             top_bar,
-            placeholder_text="🔍 Buscar por cliente o folio",
-            width=300,
+            placeholder_text="🔍 Buscar por cliente o folio...",
+            width=310,
             height=44,
             font=("Arial", 16),
-            corner_radius=22
+            fg_color="#FFFFFF",
+            text_color="#111827",
+            border_width=2,
+            border_color="#214328",
+            corner_radius=10
         )
-        self.entry_busqueda.pack(side="right")
+        self.entry_busqueda.pack(side="right", padx=(10, 16), pady=12)
         self.entry_busqueda.bind("<KeyRelease>", lambda _: self.cargar_datos())
 
-        # Barra de cambio de estatus y nuevo pedido
-        accion_bar = ctk.CTkFrame(main_frame, fg_color="#F8F9FA", corner_radius=10)
-        accion_bar.pack(fill="x", padx=20, pady=10)
+        # Barra de acciones y precio vigente
+        accion_bar = ctk.CTkFrame(
+            main_frame,
+            fg_color="#F8F9FA",
+            border_width=1,
+            border_color="#D5DBDB",
+            corner_radius=12
+        )
+        accion_bar.pack(fill="x", padx=20, pady=(0, 10))
 
         ctk.CTkLabel(
             accion_bar,
-            text="Selecciona un pedido y cambia su estatus:",
+            text="Cambiar estatus a:",
             font=("Arial", 16, "bold"),
-            text_color="#2C3E50"
-        ).pack(side="left", padx=16, pady=12)
+            text_color="#1E293B"
+        ).pack(side="left", padx=(16, 10), pady=10)
 
-        self.combo_nuevo_estado = ctk.CTkOptionMenu(
+        self.combo_nuevo_estado = ComboBuscable(
             accion_bar,
             values=["ENTREGADO", "REGISTRADO", "CANCELADO", "FALLIDO"],
-            width=185,
-            height=42,
+            width=200,
+            height=44,
             font=("Arial", 16),
-            dropdown_font=("Arial", 16),
-            fg_color="#FFFFFF",
-            text_color="#2C3E50",
-            button_color="#D5DBDB"
+            dropdown_font=("Arial", 15)
         )
-        self.combo_nuevo_estado.pack(side="left", padx=10)
+        self.combo_nuevo_estado.pack(side="left", padx=(0, 10), pady=10)
 
         ctk.CTkButton(
             accion_bar,
             text="Actualizar estatus ✔",
             fg_color="#214328",
             hover_color="#18321E",
+            text_color="#FFFFFF",
             font=("Arial", 16, "bold"),
-            height=42,
+            height=44,
             corner_radius=10,
             command=self.cambiar_estatus_pedido
-        ).pack(side="left", padx=10)
+        ).pack(side="left", padx=(0, 16), pady=10)
 
         ctk.CTkButton(
             accion_bar,
@@ -564,22 +560,55 @@ class PedidosView(ctk.CTkFrame):
             hover_color="#18321E",
             text_color="#FFFFFF",
             font=("Arial", 16, "bold"),
-            height=42,
+            height=44,
             corner_radius=10,
             command=self._abrir_modal_nuevo_pedido
-        ).pack(side="right", padx=16)
+        ).pack(side="right", padx=(10, 16), pady=10)
 
-        # Tabla (tamaño de letra sin cambios)
+        self.lbl_precio = ctk.CTkLabel(
+            accion_bar,
+            text="Precio por litro: $00.00",
+            font=("Arial", 16, "bold"),
+            text_color="#214328"
+        )
+        self.lbl_precio.pack(side="right", padx=14, pady=10)
+
+        # Tabla con scrollbars
+        tabla_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
+        tabla_frame.pack(fill="both", expand=True, padx=20, pady=(4, 18))
+
+        scroll_y = ttk.Scrollbar(tabla_frame, orient="vertical")
+        scroll_x = ttk.Scrollbar(tabla_frame, orient="horizontal")
+
         columnas = ("folio", "fecha", "cliente", "dir", "litros", "monto", "origen", "estatus")
-        self.tabla = ttk.Treeview(main_frame, columns=columnas, show="headings")
+        self.tabla = ttk.Treeview(
+            tabla_frame,
+            columns=columnas,
+            show="headings",
+            yscrollcommand=scroll_y.set,
+            xscrollcommand=scroll_x.set
+        )
+        scroll_y.config(command=self.tabla.yview)
+        scroll_x.config(command=self.tabla.xview)
+
         encabezados = ["Folio", "Fecha / Hora", "Cliente", "Dirección de entrega", "Cantidad", "Monto total", "Origen", "Estatus"]
-        anchos = [95, 145, 190, 290, 110, 115, 105, 115]
+        anchos = [100, 155, 195, 290, 115, 120, 110, 125]
 
         for col, texto, ancho in zip(columnas, encabezados, anchos):
             self.tabla.heading(col, text=texto)
-            self.tabla.column(col, anchor="center", width=ancho)
+            self.tabla.column(col, anchor="center", width=ancho, minwidth=ancho)
 
-        self.tabla.pack(fill="both", expand=True, padx=20, pady=(5, 20))
+        scroll_y.pack(side="right", fill="y")
+        scroll_x.pack(side="bottom", fill="x")
+        self.tabla.pack(side="left", fill="both", expand=True)
+
+        TooltipTabla(self.tabla, ["dir"])
+
+    def limpiar_filtros(self):
+        self.combo_estado.set("Todos los estados")
+        self.combo_origen.set("Todos los orígenes")
+        self.entry_busqueda.delete(0, "end")
+        self.cargar_datos()
 
     def _abrir_modal_nuevo_pedido(self):
         if self._modal_nuevo is not None and self._modal_nuevo.winfo_exists():
@@ -596,7 +625,7 @@ class PedidosView(ctk.CTkFrame):
     def cargar_datos(self):
         precio = self.controller.db.obtener_precio_vigente()
         self.lbl_precio.configure(
-            text=f"Precio por litro: ${precio:.2f}" if precio is not None else "Precio por litro: sin definir"
+            text=f"Precio por litro: ${float(precio):.2f}" if precio is not None else "Precio por litro: sin definir"
         )
 
         for item in self.tabla.get_children():
@@ -632,12 +661,12 @@ class PedidosView(ctk.CTkFrame):
         params = [sucursal, sucursal]
 
         estado = self.combo_estado.get()
-        if estado != "Todos los estados":
+        if estado and estado != "Todos los estados":
             query += " AND p.estado_pedido = %s"
             params.append(estado)
 
         origen = self.combo_origen.get()
-        if origen != "Todos los orígenes":
+        if origen and origen != "Todos los orígenes":
             query += " AND p.origen_pedido = %s"
             params.append(origen)
 
@@ -681,7 +710,7 @@ class PedidosView(ctk.CTkFrame):
         if nuevo_estado == "ENTREGADO":
             sql = "UPDATE pedido SET estado_pedido = %s, fecha_entrega_real = NOW() WHERE id_pedido = %s"
         else:
-            sql = "UPDATE pedido SET estado_pedido = %s WHERE id_pedido = %s"
+            sql = "UPDATE pedido SET estado_pedido = %s, fecha_entrega_real = NULL WHERE id_pedido = %s"
 
         self.controller.db.ejecutar(sql, (nuevo_estado, id_pedido))
         self.cargar_datos()
