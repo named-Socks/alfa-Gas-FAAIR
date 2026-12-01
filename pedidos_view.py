@@ -422,16 +422,31 @@ class PedidosView(ctk.CTkFrame):
 
         ctk.CTkButton(
             header,
+            text="Salir 🚪",
+            fg_color="#FFFFFF",
+            text_color="#C0392B",
+            border_width=2,
+            border_color="#C0392B",
+            hover_color="#FADBD8",
+            font=("Arial", 18, "bold"),
+            width=128,
+            height=48,
+            corner_radius=22,
+            command=self._cerrar_sesion
+        ).pack(side="right", padx=(5, 32))
+
+        ctk.CTkButton(
+            header,
             text="Menú 🏠",
             fg_color="#F8F9FA",
             text_color="#214328",
             hover_color="#E2E6EA",
-            font=("Arial", 20, "bold"),
-            width=165,
-            height=52,
-            corner_radius=24,
+            font=("Arial", 18, "bold"),
+            width=142,
+            height=48,
+            corner_radius=22,
             command=lambda: self.controller.mostrar_pantalla("menu")
-        ).pack(side="right", padx=35)
+        ).pack(side="right", padx=(10, 5))
 
         self.lbl_admin = ctk.CTkLabel(
             header,
@@ -439,10 +454,7 @@ class PedidosView(ctk.CTkFrame):
             font=("Arial", 22, "bold"),
             text_color="#FFFFFF"
         )
-        self.lbl_admin.pack(side="right", padx=16)
-
-        self.lbl_admin = ctk.CTkLabel(header, text="", font=("Arial", 16, "bold"), text_color="#FFFFFF")
-        self.lbl_admin.pack(side="right", padx=12)
+        self.lbl_admin.pack(side="right", padx=(12, 14))
 
         main_frame = ctk.CTkFrame(self, fg_color="#FFFFFF", corner_radius=15)
         main_frame.pack(fill="both", expand=True, padx=20, pady=20)
@@ -603,6 +615,11 @@ class PedidosView(ctk.CTkFrame):
         self.tabla.pack(side="left", fill="both", expand=True)
 
         TooltipTabla(self.tabla, ["dir"])
+
+    def _cerrar_sesion(self):
+        self.controller.admin_actual = None
+        self.controller.id_sucursal_actual = None
+        self.controller.mostrar_pantalla("login")
 
     def limpiar_filtros(self):
         self.combo_estado.set("Todos los estados")
