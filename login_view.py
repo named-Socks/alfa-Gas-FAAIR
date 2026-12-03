@@ -1,3 +1,4 @@
+import os
 from PIL import Image
 import customtkinter as ctk
 
@@ -11,7 +12,8 @@ class LoginView(ctk.CTkFrame):
         header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=88)
         header.pack(fill="x", side="top")
 
-        img_icono = Image.open("alfa-Gas-FAAIR/alfaGasIcono.png")
+        ruta_icono = os.path.join(os.path.dirname(os.path.abspath(__file__)), "alfaGasIcono.png")
+        img_icono = Image.open(ruta_icono)
         self.icono_alfa = ctk.CTkImage(light_image=img_icono, dark_image=img_icono, size=(209, 71.33))
 
         ctk.CTkLabel(

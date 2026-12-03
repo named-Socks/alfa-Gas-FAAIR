@@ -1050,7 +1050,10 @@ class BaseDatosLocal:
 
     def obtener_productos_y_precios(self, solo_vigentes=True):
         """Consulta el catálogo de productos y su historial de precios."""
-        where_extra = "WHERE pp.fecha_fin IS NULL OR pp.id_precio IS NULL" if solo_vigentes else ""
+        where_extra = (
+            "WHERE pp.id_precio IS NULL OR pp.fecha_fin IS NULL OR pp.fecha_fin >= CURDATE()"
+            if solo_vigentes else ""
+        )
         query = f"""
             SELECT
                 pr.id_producto,
@@ -1072,8 +1075,8 @@ class BaseDatosLocal:
         """
         return self.consultar(query)
 
-    def registrar_precio_producto(self, id_producto, nuevo_precio, nombre_admin=None):
-        """Cierra el precio vigente de cualquier producto y registra el nuevo."""
+    def registrar_precio_producto(self, id_producto, nuevo_precio, nombre_admin=None, fecha_inicio=None, fecha_fin=None):
+        """Cierra el precio vigente de cualquier producto y registra el nuevo con fechas."""
         conexion = self.conectar()
         if not conexion:
             return False, "No se pudo conectar a la base de datos."
@@ -1090,20 +1093,24 @@ class BaseDatosLocal:
                 if adm:
                     id_adm = adm["id_adm"]
 
+            f_inicio = fecha_inicio or date.today().strftime("%Y-%m-%d")
+            f_fin = fecha_fin if fecha_fin else None
+
             cursor.execute(
                 """
                 UPDATE precio_producto
-                SET fecha_fin = DATE_SUB(CURDATE(), INTERVAL 1 DAY)
-                WHERE id_producto = %s AND fecha_fin IS NULL
+                SET fecha_fin = GREATEST(fecha_inicio, DATE_SUB(%s, INTERVAL 1 DAY))
+                WHERE id_producto = %s
+                  AND (fecha_fin IS NULL OR fecha_fin >= %s)
                 """,
-                (id_producto,)
+                (f_inicio, id_producto, f_inicio)
             )
             cursor.execute(
                 """
                 INSERT INTO precio_producto (id_producto, precio_producto, fecha_inicio, fecha_fin, id_adm)
-                VALUES (%s, %s, CURDATE(), NULL, %s)
+                VALUES (%s, %s, %s, %s, %s)
                 """,
-                (id_producto, nuevo_precio, id_adm)
+                (id_producto, nuevo_precio, f_inicio, f_fin, id_adm)
             )
             conexion.commit()
             return True, f"Precio actualizado a ${nuevo_precio:,.2f}."
