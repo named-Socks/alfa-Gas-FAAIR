@@ -3,6 +3,7 @@ import customtkinter as ctk
 from tkinter import ttk, messagebox
 from PIL import Image
 from database import formatear_fecha, texto_a_fecha, armar_direccion, SelectorFecha, ComboBuscable, TooltipTabla
+from excepciones import ValidacionError
 
 
 class HistorialView(ctk.CTkFrame):
@@ -195,7 +196,7 @@ class HistorialView(ctk.CTkFrame):
         try:
             desde = texto_a_fecha(self.entry_desde.get())
             hasta = texto_a_fecha(self.entry_hasta.get())
-        except ValueError:
+        except (ValidacionError, ValueError):
             messagebox.showwarning("Fecha inválida", "Selecciona una fecha válida en el calendario.")
             return
 

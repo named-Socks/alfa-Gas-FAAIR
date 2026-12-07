@@ -2,6 +2,7 @@ import os
 import json
 import re
 import requests
+from excepciones import ValidacionError, WhatsAppConfigError
 
 
 class WhatsAppService:
@@ -60,21 +61,30 @@ class WhatsAppService:
             return f"521{solo_digitos[2:]}"
         return solo_digitos
 
-    def enviar_texto(self, telefono_destino, mensaje):
-        """Envía un mensaje de texto libre dentro de la ventana de 24 horas."""
+    def validar_configuracion(self):
+        """Valida la configuración de Meta y lanza WhatsAppConfigError si falta algún dato."""
         self.recargar_config()
         token = self.config.get("access_token", "").strip()
         phone_id = self.config.get("phone_number_id", "").strip()
         version = self.config.get("api_version", "v25.0").strip()
 
         if not token or not phone_id:
-            print("[WhatsApp] ERROR: falta el Token de acceso o el Phone Number ID.")
-            return False, "Falta configurar el Token de acceso o el Phone Number ID.", None
+            raise WhatsAppConfigError("Falta configurar el Token de acceso o el Phone Number ID.")
+        return token, phone_id, version
 
-        destino_meta = self.formatear_para_meta(telefono_destino)
-        if len(destino_meta) < 10:
+    def enviar_texto(self, telefono_destino, mensaje):
+        """Envía un mensaje de texto libre dentro de la ventana de 24 horas."""
+        try:
+            token, phone_id, version = self.validar_configuracion()
+            destino_meta = self.formatear_para_meta(telefono_destino)
+            if len(destino_meta) < 10:
+                raise ValidacionError("El número de teléfono destino no es válido.")
+        except WhatsAppConfigError as e:
+            print(f"[WhatsApp] ERROR: {e}")
+            return False, str(e), None
+        except ValidacionError as e:
             print(f"[WhatsApp] ERROR: número destino no válido: {telefono_destino!r}")
-            return False, "El número de teléfono destino no es válido.", None
+            return False, str(e), None
 
         url = f"https://graph.facebook.com/{version}/{phone_id}/messages"
         headers = {

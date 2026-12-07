@@ -10,6 +10,12 @@ import mysql.connector
 from mysql.connector import Error
 import bcrypt
 import customtkinter as ctk
+from excepciones import (
+    AlfaGasError,
+    AutenticacionError,
+    ConexionBDError,
+    ValidacionError,
+)
 
 
 def _normalizar_texto(texto):
@@ -31,11 +37,14 @@ def formatear_fecha(valor, formato="%d/%m/%Y"):
 
 
 def texto_a_fecha(texto):
-    """Convierte 'dd/mm/aaaa' a 'aaaa-mm-dd'. Vacío -> None. Inválido -> ValueError."""
+    """Convierte 'dd/mm/aaaa' a 'aaaa-mm-dd'. Vacío -> None. Inválido -> ValidacionError."""
     texto = texto.strip()
     if not texto:
         return None
-    return datetime.strptime(texto, "%d/%m/%Y").strftime("%Y-%m-%d")
+    try:
+        return datetime.strptime(texto, "%d/%m/%Y").strftime("%Y-%m-%d")
+    except ValueError as e:
+        raise ValidacionError("Formato de fecha inválido (usa dd/mm/aaaa).", detalle=str(e)) from e
 
 
 def _abreviar_via(texto):
@@ -785,7 +794,7 @@ class BaseDatosLocal:
         os.makedirs(self.carpeta_respaldos, exist_ok=True)
         self.archivo_estado_backup = os.path.join(self.carpeta_respaldos, "ultimo_respaldo.json")
 
-    def conectar(self):
+    def conectar(self, lanzar_error=False):
         """Crea y devuelve la conexión a MySQL."""
         self.ultimo_error = None
         try:
@@ -797,9 +806,14 @@ class BaseDatosLocal:
             )
             if conexion.is_connected():
                 return conexion
+            if lanzar_error:
+                raise ConexionBDError("No se pudo establecer conexión con MySQL.")
+            return None
         except Error as e:
             self.ultimo_error = e
             print(f"Error al conectar a MySQL: {e}")
+            if lanzar_error:
+                raise ConexionBDError("No se pudo conectar a la base de datos.", detalle=str(e)) from e
             return None
 
     def consultar(self, query, parametros=None):
@@ -855,22 +869,44 @@ class BaseDatosLocal:
                 return False
         return contrasena_plana == pass_bd
 
-    def verificar_login(self, usuario, contrasena_plana):
-        """Valida usuario y contraseña (soporta texto plano o hash bcrypt)."""
-        query = """
-            SELECT id_adm, id_adm AS id_administrador,
-                   nombre_adm, nombre_adm AS nombre_completo,
-                   nombre_usuario_adm, id_sucursal, password
-            FROM administrador
-            WHERE nombre_usuario_adm = %s AND activo_adm = 1
-        """
-        resultado = self.consultar(query, (usuario,))
+    def autenticar_admin(self, usuario, contrasena_plana):
+        """Valida credenciales y propaga excepciones personalizadas si falla."""
+        if not usuario or not contrasena_plana:
+            raise ValidacionError("Escribe tu usuario y contraseña.")
 
-        if resultado:
-            fila = resultado[0]
-            if self._comprobar_password(contrasena_plana, fila["password"]):
-                return True, fila
-        return False, None
+        conexion = self.conectar(lanzar_error=True)
+        cursor = conexion.cursor(dictionary=True)
+        try:
+            cursor.execute(
+                """
+                SELECT id_adm, id_adm AS id_administrador,
+                       nombre_adm, nombre_adm AS nombre_completo,
+                       nombre_usuario_adm, id_sucursal, password
+                FROM administrador
+                WHERE nombre_usuario_adm = %s AND activo_adm = 1
+                """,
+                (usuario,)
+            )
+            fila = cursor.fetchone()
+        except Error as e:
+            self.ultimo_error = e
+            raise ConexionBDError("Error al consultar el usuario en MySQL.", detalle=str(e)) from e
+        finally:
+            cursor.close()
+            conexion.close()
+
+        if not fila or not self._comprobar_password(contrasena_plana, fila["password"]):
+            raise AutenticacionError("Usuario o contraseña incorrectos.")
+
+        return fila
+
+    def verificar_login(self, usuario, contrasena_plana):
+        """Valida usuario y contraseña devolviendo (valido, datos)."""
+        try:
+            fila = self.autenticar_admin(usuario, contrasena_plana)
+            return True, fila
+        except AlfaGasError:
+            return False, None
 
     def obtener_info_admin(self, identificador):
         """Obtiene datos del administrador activo."""
@@ -900,18 +936,18 @@ class BaseDatosLocal:
 
     def crear_administrador(self, nombre_completo, nombre_usuario, telefono, correo, contrasena, id_sucursal):
         """Crea un nuevo administrador con contraseña encriptada en bcrypt."""
-        conexion = self.conectar()
-        if not conexion:
-            return False, "No se pudo conectar a la base de datos."
-
-        cursor = conexion.cursor(dictionary=True)
+        conexion = None
+        cursor = None
         try:
+            conexion = self.conectar(lanzar_error=True)
+            cursor = conexion.cursor(dictionary=True)
+
             cursor.execute(
                 "SELECT id_adm FROM administrador WHERE nombre_usuario_adm = %s LIMIT 1",
                 (nombre_usuario,)
             )
             if cursor.fetchone():
-                return False, f"El usuario '{nombre_usuario}' ya existe."
+                raise ValidacionError(f"El usuario '{nombre_usuario}' ya existe.")
 
             hash_pass = bcrypt.hashpw(
                 contrasena.encode("utf-8"),
@@ -930,21 +966,26 @@ class BaseDatosLocal:
             )
             conexion.commit()
             return True, f"El administrador '{nombre_usuario}' se registró correctamente."
+        except AlfaGasError as e:
+            return False, str(e)
         except Error as e:
-            conexion.rollback()
+            if conexion:
+                conexion.rollback()
             return False, f"Error al registrar administrador en MySQL: {e}"
         finally:
-            cursor.close()
-            conexion.close()
+            if cursor:
+                cursor.close()
+            if conexion:
+                conexion.close()
 
     def cambiar_contrasena_admin(self, identificador, contrasena_actual, contrasena_nueva):
         """Verifica la contraseña actual y guarda la nueva encriptada con bcrypt."""
-        conexion = self.conectar()
-        if not conexion:
-            return False, "No se pudo conectar a la base de datos."
-
-        cursor = conexion.cursor(dictionary=True)
+        conexion = None
+        cursor = None
         try:
+            conexion = self.conectar(lanzar_error=True)
+            cursor = conexion.cursor(dictionary=True)
+
             cursor.execute(
                 """
                 SELECT id_adm, password
@@ -956,13 +997,13 @@ class BaseDatosLocal:
             )
             admin = cursor.fetchone()
             if not admin:
-                return False, "No se encontró el usuario administrador en la base de datos."
+                raise AutenticacionError("No se encontró el usuario administrador en la base de datos.")
 
             if not self._comprobar_password(contrasena_actual, admin["password"]):
-                return False, "La contraseña actual es incorrecta."
+                raise AutenticacionError("La contraseña actual es incorrecta.")
 
             if contrasena_actual == contrasena_nueva:
-                return False, "La nueva contraseña debe ser diferente a la actual."
+                raise ValidacionError("La nueva contraseña debe ser diferente a la actual.")
 
             nuevo_hash = bcrypt.hashpw(
                 contrasena_nueva.encode("utf-8"),
@@ -975,12 +1016,17 @@ class BaseDatosLocal:
             )
             conexion.commit()
             return True, "La contraseña se actualizó correctamente."
+        except AlfaGasError as e:
+            return False, str(e)
         except Error as e:
-            conexion.rollback()
+            if conexion:
+                conexion.rollback()
             return False, f"Error al actualizar la contraseña en MySQL: {e}"
         finally:
-            cursor.close()
-            conexion.close()
+            if cursor:
+                cursor.close()
+            if conexion:
+                conexion.close()
 
     def obtener_precio_vigente(self):
         """Devuelve el precio vigente de Gas LP Estacionario."""

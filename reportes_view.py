@@ -4,6 +4,7 @@ import customtkinter as ctk
 from tkinter import ttk, messagebox, filedialog
 from PIL import Image
 from database import SelectorFecha, texto_a_fecha, formatear_fecha, ComboBuscable
+from excepciones import ValidacionError
 
 
 class ReportesView(ctk.CTkFrame):
@@ -357,7 +358,7 @@ class ReportesView(ctk.CTkFrame):
         try:
             desde = texto_a_fecha(self.entry_desde.get())
             hasta = texto_a_fecha(self.entry_hasta.get())
-        except ValueError:
+        except (ValidacionError, ValueError):
             messagebox.showwarning("Fecha inválida", "Usa el formato dd/mm/aaaa.")
             return
 

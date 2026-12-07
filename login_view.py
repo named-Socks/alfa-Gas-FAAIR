@@ -1,6 +1,8 @@
 import os
+import traceback
 from PIL import Image
 import customtkinter as ctk
+from excepciones import AlfaGasError
 
 
 class LoginView(ctk.CTkFrame):
@@ -97,19 +99,16 @@ class LoginView(ctk.CTkFrame):
         usuario = self.entry_usuario.get().strip()
         contrasena = self.entry_pass.get()
 
-        if not usuario or not contrasena:
-            self.lbl_error.configure(text="Escribe tu usuario y contraseña.")
-            return
-
-        valido, datos = self.controller.db.verificar_login(usuario, contrasena)
-        if valido:
+        try:
+            datos = self.controller.db.autenticar_admin(usuario, contrasena)
             self.controller.admin_actual = datos["nombre_completo"]
             self.controller.id_sucursal_actual = datos["id_sucursal"]
             self.lbl_error.configure(text="")
             self.entry_usuario.delete(0, "end")
             self.entry_pass.delete(0, "end")
             self.controller.mostrar_pantalla("menu")
-        elif self.controller.db.ultimo_error:
-            self.lbl_error.configure(text="No se pudo conectar a la base de datos.")
-        else:
-            self.lbl_error.configure(text="Usuario o contraseña incorrectos.")
+        except AlfaGasError as e:
+            self.lbl_error.configure(text=str(e))
+        except Exception:
+            traceback.print_exc()
+            self.lbl_error.configure(text="Ocurrió un error inesperado al iniciar sesión.")
