@@ -4,6 +4,7 @@ import customtkinter as ctk
 from tkinter import filedialog, messagebox
 from PIL import Image
 from database import ComboBuscable
+from whatsapp_service import WhatsAppService
 
 
 class ModalCambiarContrasena(ctk.CTkToplevel):
@@ -319,12 +320,138 @@ class ModalAgregarAdministrador(ctk.CTkToplevel):
             self.lbl_error.configure(text=msg)
 
 
+class ModalConfigWhatsApp(ctk.CTkToplevel):
+    """Ventana emergente para actualizar el Token de Meta, Phone Number ID y probar envío."""
+
+    def __init__(self, parent, wa_service, on_guardado=None):
+        super().__init__(parent)
+        self.wa = wa_service
+        self.on_guardado = on_guardado
+
+        self.title("Configuración API WhatsApp - Alfa Gas")
+        self.geometry("560x620")
+        self.resizable(False, False)
+        self.configure(fg_color="#F4F6F7")
+        self.transient(parent.winfo_toplevel())
+        self.bind("<Escape>", lambda _: self.destroy())
+
+        header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=72)
+        header.pack(fill="x", side="top")
+        header.pack_propagate(False)
+        ctk.CTkLabel(
+            header,
+            text="📲 Conexión WhatsApp Cloud API",
+            font=("Arial", 22, "bold"),
+            text_color="#FFFFFF"
+        ).pack(side="left", padx=24)
+
+        card = ctk.CTkFrame(self, fg_color="#FFFFFF", corner_radius=12, border_width=1, border_color="#D5DBDB")
+        card.pack(fill="both", expand=True, padx=20, pady=16)
+
+        cfg = self.wa.config
+        self.entry_num_visible = self._crear_input(card, "Número de empresa / prueba", cfg.get("numero_visible", ""))
+        self.entry_phone_id = self._crear_input(card, "Phone Number ID (Meta)", cfg.get("phone_number_id", ""))
+        self.entry_token = self._crear_input(card, "Token de acceso (Meta)", cfg.get("access_token", ""))
+        self.entry_verify = self._crear_input(card, "Token de verificación Webhook", cfg.get("verify_token", "alfagas_verify_2026"))
+        self.entry_prueba = self._crear_input(card, "Enviar mensaje de prueba a (10 dígitos)", "4491516705")
+
+        fila_botones = ctk.CTkFrame(card, fg_color="transparent")
+        fila_botones.pack(fill="x", side="bottom", padx=24, pady=(8, 18))
+        fila_botones.grid_columnconfigure((0, 1), weight=1)
+
+        ctk.CTkButton(
+            fila_botones,
+            text="Probar envío 📲",
+            height=44,
+            fg_color="#FFFFFF",
+            text_color="#214328",
+            border_width=2,
+            border_color="#214328",
+            hover_color="#E9ECEF",
+            font=("Arial", 16, "bold"),
+            corner_radius=10,
+            command=self.probar_envio
+        ).grid(row=0, column=0, padx=(0, 6), sticky="ew")
+
+        ctk.CTkButton(
+            fila_botones,
+            text="Guardar cambios",
+            height=44,
+            fg_color="#214328",
+            text_color="#FFFFFF",
+            hover_color="#18321E",
+            font=("Arial", 16, "bold"),
+            corner_radius=10,
+            command=self.guardar
+        ).grid(row=0, column=1, padx=(6, 0), sticky="ew")
+
+        self.after(60, self._centrar)
+
+    def _crear_input(self, parent, etiqueta, valor_inicial):
+        ctk.CTkLabel(parent, text=etiqueta, font=("Arial", 15, "bold"), text_color="#1E293B").pack(
+            anchor="w", padx=24, pady=(10, 4)
+        )
+        entry = ctk.CTkEntry(
+            parent,
+            height=42,
+            font=("Arial", 15),
+            corner_radius=10,
+            border_width=2,
+            border_color="#214328"
+        )
+        entry.pack(fill="x", padx=24)
+        if valor_inicial:
+            entry.insert(0, valor_inicial)
+        return entry
+
+    def _centrar(self):
+        self.update_idletasks()
+        master = self.master.winfo_toplevel()
+        x = master.winfo_rootx() + (master.winfo_width() - self.winfo_width()) // 2
+        y = master.winfo_rooty() + (master.winfo_height() - self.winfo_height()) // 2
+        self.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        self.grab_set()
+
+    def _aplicar_en_memoria(self):
+        nueva = dict(self.wa.config)
+        nueva["numero_visible"] = self.entry_num_visible.get().strip()
+        nueva["phone_number_id"] = self.entry_phone_id.get().strip()
+        nueva["access_token"] = self.entry_token.get().strip()
+        nueva["verify_token"] = self.entry_verify.get().strip() or "alfagas_verify_2026"
+        self.wa.guardar_config(nueva)
+
+    def probar_envio(self):
+        self._aplicar_en_memoria()
+        destino = self.entry_prueba.get().strip()
+        if not destino:
+            messagebox.showwarning("Falta número", "Escribe un teléfono de 10 dígitos para enviar la prueba.")
+            return
+        ok, msg, _ = self.wa.enviar_texto(destino, "🔥 Prueba de conexión exitosa desde el sistema Alfa Gas.")
+        if ok:
+            messagebox.showinfo("WhatsApp enviado", f"Mensaje enviado correctamente al {destino}.")
+        else:
+            messagebox.showerror("Error de Meta", msg)
+
+    def guardar(self):
+        if not self.entry_phone_id.get().strip() or not self.entry_token.get().strip():
+            messagebox.showwarning("Campos requeridos", "El Phone Number ID y el Token de acceso son obligatorios.")
+            return
+        self._aplicar_en_memoria()
+        if callable(self.on_guardado):
+            self.on_guardado()
+        self.destroy()
+        messagebox.showinfo("Configuración guardada", "Los datos de conexión con WhatsApp fueron actualizados.")
+
+
 class AjustesView(ctk.CTkFrame):
     def __init__(self, parent, controller):
         super().__init__(parent, fg_color="transparent")
         self.controller = controller
+        self.wa = WhatsAppService()
+        self._mostrar_token = False
         self._modal_pass = None
         self._modal_admin = None
+        self._modal_wa = None
 
         header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=88)
         header.pack(fill="x", side="top")
@@ -393,13 +520,55 @@ class AjustesView(ctk.CTkFrame):
 
         # Tarjeta 1: Conexión con WhatsApp
         card_wa = self._crear_tarjeta(main_frame, 0, "Conexión con WhatsApp")
-        ctk.CTkLabel(
+        self.lbl_wa_info = ctk.CTkLabel(
             card_wa,
-            text="Número:\n+52 449 000 00 00\n\nAPI Key:\n[**********] 👁️",
-            font=("Arial", 16),
+            text="",
+            font=("Arial", 15),
             text_color="#1E293B",
-            justify="center"
-        ).pack(pady=45)
+            justify="center",
+            wraplength=280
+        )
+        self.lbl_wa_info.pack(pady=(22, 8), padx=16)
+
+        self.btn_ver_token = ctk.CTkButton(
+            card_wa,
+            text="👁️ Mostrar token",
+            fg_color="#E9ECEF",
+            text_color="#1E293B",
+            hover_color="#D5DBDB",
+            font=("Arial", 13, "bold"),
+            height=32,
+            width=150,
+            corner_radius=8,
+            command=self._alternar_token
+        )
+        self.btn_ver_token.pack(pady=(0, 8))
+
+        ctk.CTkButton(
+            card_wa,
+            text="Configurar API ⚙️",
+            fg_color="#FFFFFF",
+            text_color="#214328",
+            border_width=2,
+            border_color="#214328",
+            hover_color="#E9ECEF",
+            font=("Arial", 16, "bold"),
+            height=44,
+            corner_radius=10,
+            command=self._abrir_config_wa
+        ).pack(side="bottom", pady=20, padx=24, fill="x")
+
+        ctk.CTkButton(
+            card_wa,
+            text="Probar envío 📲",
+            fg_color="#214328",
+            text_color="#FFFFFF",
+            hover_color="#18321E",
+            font=("Arial", 16, "bold"),
+            height=44,
+            corner_radius=10,
+            command=self._prueba_rapida_wa
+        ).pack(side="bottom", pady=(0, 10), padx=24, fill="x")
 
         # Tarjeta 2: Seguridad de usuario
         card_seg = self._crear_tarjeta(main_frame, 1, "Seguridad de usuario")
@@ -476,7 +645,7 @@ class AjustesView(ctk.CTkFrame):
             border_width=1.5,
             border_color="#CBD5E1",
             corner_radius=14,
-            height=360
+            height=380
         )
         card.grid(row=0, column=columna, padx=18, pady=20, sticky="nsew")
         card.grid_propagate(False)
@@ -491,7 +660,40 @@ class AjustesView(ctk.CTkFrame):
         ).pack(pady=14)
         return card
 
+    def _alternar_token(self):
+        self._mostrar_token = not self._mostrar_token
+        self.btn_ver_token.configure(text="🙈 Ocultar token" if self._mostrar_token else "👁️ Mostrar token")
+        self._refrescar_tarjeta_wa()
+
+    def _refrescar_tarjeta_wa(self):
+        self.wa.recargar_config()
+        cfg = self.wa.config
+        token = cfg.get("access_token", "")
+        token_txt = f"{token[:18]}...{token[-6:]}" if (self._mostrar_token and len(token) > 24) else "[****************]"
+        self.lbl_wa_info.configure(
+            text=(
+                f"Número: {cfg.get('numero_visible', '+1 555 164 5165')}\n"
+                f"ID Teléfono: {cfg.get('phone_number_id', '')}\n\n"
+                f"Token API:\n{token_txt}"
+            )
+        )
+
+    def _prueba_rapida_wa(self):
+        ok, msg, _ = self.wa.enviar_texto("4491516705", "🔥 Prueba rápida desde Ajustes de Alfa Gas.")
+        if ok:
+            messagebox.showinfo("WhatsApp enviado", "Mensaje de prueba enviado al 4491516705.")
+        else:
+            messagebox.showerror("Error al enviar", msg)
+
+    def _abrir_config_wa(self):
+        if self._modal_wa is not None and self._modal_wa.winfo_exists():
+            self._modal_wa.focus()
+            return
+        self._modal_wa = ModalConfigWhatsApp(self, self.wa, on_guardado=self._refrescar_tarjeta_wa)
+
     def _actualizar_datos_pantalla(self):
+        self._refrescar_tarjeta_wa()
+
         identificador = self.controller.admin_actual or "admin"
         info = self.controller.db.obtener_info_admin(identificador)
         usuario_mostrar = info["nombre_usuario_adm"] if info else identificador

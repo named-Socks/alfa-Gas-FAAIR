@@ -10,6 +10,7 @@ from historial_view import HistorialView
 from reportes_view import ReportesView
 from productos_view import ProductosView
 from ajustes_view import AjustesView
+from webhook_whatsapp import iniciar_webhook_en_segundo_plano
 
 ctk.set_appearance_mode("Light")
 ctk.set_default_color_theme("green")
@@ -28,6 +29,9 @@ class AlfaGasApp(ctk.CTk):
         self.db = BaseDatosLocal()
         self.admin_actual = None
         self.id_sucursal_actual = None
+
+        # Arranca el receptor del bot de WhatsApp en segundo plano (puerto 5000)
+        iniciar_webhook_en_segundo_plano(puerto=5000)
 
         self.configurar_estilo_tablas()
 

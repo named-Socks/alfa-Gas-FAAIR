@@ -1,0 +1,117 @@
+import os
+import json
+import re
+import requests
+
+
+class WhatsAppService:
+    """Servicio POO para enviar mensajes mediante WhatsApp Cloud API (Meta)."""
+
+    def __init__(self):
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        self.ruta_config = os.path.join(base_dir, "whatsapp_config.json")
+        self.config = self._cargar_o_crear_config()
+
+    def _cargar_o_crear_config(self):
+        # El token NO se escribe aquí: se guarda solo en whatsapp_config.json
+        # (que no debe subirse a GitHub) o desde la pantalla de Ajustes.
+        config_default = {
+            "phone_number_id": "1477027838828799",
+            "numero_visible": "+1 555 164 5165",
+            "access_token": "",
+            "verify_token": "alfagas_verify_2026",
+            "api_version": "v25.0",
+            "puerto_webhook": 5000
+        }
+        if not os.path.exists(self.ruta_config):
+            self.guardar_config(config_default)
+            return config_default
+
+        try:
+            with open(self.ruta_config, "r", encoding="utf-8") as f:
+                datos = json.load(f)
+            for k, v in config_default.items():
+                datos.setdefault(k, v)
+            return datos
+        except Exception:
+            return config_default
+
+    def guardar_config(self, nueva_config):
+        self.config = nueva_config
+        with open(self.ruta_config, "w", encoding="utf-8") as f:
+            json.dump(self.config, f, ensure_ascii=False, indent=2)
+
+    def recargar_config(self):
+        self.config = self._cargar_o_crear_config()
+
+    @staticmethod
+    def normalizar_10_digitos(telefono):
+        """Extrae los últimos 10 dígitos para empatar con la columna varchar(10) de MySQL."""
+        solo_digitos = re.sub(r"\D", "", str(telefono or ""))
+        return solo_digitos[-10:] if len(solo_digitos) >= 10 else solo_digitos
+
+    @staticmethod
+    def formatear_para_meta(telefono):
+        """Convierte un número de 10 dígitos (ej. 4491516705) al formato requerido por Meta (5214491516705)."""
+        solo_digitos = re.sub(r"\D", "", str(telefono or ""))
+        if len(solo_digitos) == 10:
+            return f"521{solo_digitos}"
+        if len(solo_digitos) == 12 and solo_digitos.startswith("52"):
+            return f"521{solo_digitos[2:]}"
+        return solo_digitos
+
+    def enviar_texto(self, telefono_destino, mensaje):
+        """Envía un mensaje de texto libre dentro de la ventana de 24 horas."""
+        self.recargar_config()
+        token = self.config.get("access_token", "").strip()
+        phone_id = self.config.get("phone_number_id", "").strip()
+        version = self.config.get("api_version", "v25.0").strip()
+
+        if not token or not phone_id:
+            print("[WhatsApp] ERROR: falta el Token de acceso o el Phone Number ID.")
+            return False, "Falta configurar el Token de acceso o el Phone Number ID.", None
+
+        destino_meta = self.formatear_para_meta(telefono_destino)
+        if len(destino_meta) < 10:
+            print(f"[WhatsApp] ERROR: número destino no válido: {telefono_destino!r}")
+            return False, "El número de teléfono destino no es válido.", None
+
+        url = f"https://graph.facebook.com/{version}/{phone_id}/messages"
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json"
+        }
+        payload = {
+            "messaging_product": "whatsapp",
+            "to": destino_meta,
+            "type": "text",
+            "text": {"body": mensaje}
+        }
+
+        print(f"[WhatsApp] Enviando a {destino_meta} ...")
+        try:
+            resp = requests.post(url, headers=headers, json=payload, timeout=15)
+            try:
+                data = resp.json()
+            except ValueError:
+                data = {"respuesta_cruda": resp.text}
+
+            # Log del resultado real de Meta (sin imprimir el token)
+            print(f"[WhatsApp] to={destino_meta} status={resp.status_code} resp={data}")
+
+            if resp.status_code in (200, 201):
+                msg_id = data.get("messages", [{}])[0].get("id")
+                return True, "Mensaje enviado correctamente.", msg_id
+
+            err = data.get("error", {}) if isinstance(data, dict) else {}
+            detalle = err.get("message", str(data))
+            if err.get("code") == 190:
+                detalle = "El Token temporal de Meta expiró (dura 24 h). Genera uno nuevo en Meta y actualízalo en Ajustes."
+            elif err.get("code") == 131047:
+                detalle = "Pasaron más de 24 h desde el último mensaje del cliente. Pídele que escriba primero al número de la empresa."
+            elif err.get("code") == 131030:
+                detalle = "El número no está en la lista de destinatarios permitidos de Meta (modo de prueba)."
+            return False, detalle, None
+        except requests.RequestException as e:
+            print(f"[WhatsApp] ERROR de conexión con Meta: {e}")
+            return False, f"Error de conexión con Meta: {e}", None
