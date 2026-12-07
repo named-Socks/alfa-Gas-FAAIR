@@ -56,6 +56,7 @@ class LoginView(ctk.CTkFrame):
             border_color="#214328"
         )
         self.entry_usuario.pack(padx=45)
+        self.entry_usuario.bind("<Return>", lambda _: self.entry_pass.focus_set())
 
         ctk.CTkLabel(
             card,
@@ -112,3 +113,7 @@ class LoginView(ctk.CTkFrame):
         except Exception:
             traceback.print_exc()
             self.lbl_error.configure(text="Ocurrió un error inesperado al iniciar sesión.")
+
+    def tkraise(self, *args, **kwargs):
+        super().tkraise(*args, **kwargs)
+        self.after(50, self.entry_usuario.focus_set)

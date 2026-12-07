@@ -220,6 +220,17 @@ class TooltipTabla:
 class ComboBuscable(ctk.CTkFrame):
     """Campo desplegable que permite escribir para filtrar opciones en tiempo real."""
 
+    _combos_abiertos = set()
+
+    @classmethod
+    def cerrar_todos(cls):
+        """Cierra cualquier desplegable abierto en la aplicación."""
+        for combo in list(cls._combos_abiertos):
+            try:
+                combo._cerrar_dropdown(restaurar=True)
+            except Exception:
+                cls._combos_abiertos.discard(combo)
+
     def __init__(
         self,
         parent,
@@ -287,9 +298,12 @@ class ComboBuscable(ctk.CTkFrame):
         self.entry.bind("<FocusIn>", self._al_enfocar)
         self.entry.bind("<KeyRelease>", self._al_escribir)
         self.entry.bind("<Return>", self._al_enter)
+        self.entry.bind("<Tab>", lambda _: self._cerrar_dropdown(restaurar=True))
+        self.entry.bind("<Shift-Tab>", lambda _: self._cerrar_dropdown(restaurar=True))
         self.entry.bind("<Escape>", lambda _: self._cerrar_dropdown(restaurar=True))
         self.entry.bind("<FocusOut>", lambda _: self.after(180, self._verificar_foco_salida))
         self.bind("<Unmap>", lambda _: self._cerrar_dropdown(restaurar=True))
+        self.bind("<Destroy>", lambda _: ComboBuscable._combos_abiertos.discard(self))
 
     def _es_opcion_general(self, texto):
         t = (texto or "").strip().lower()
@@ -302,6 +316,8 @@ class ComboBuscable(ctk.CTkFrame):
         )
 
     def _al_enfocar(self, _event=None):
+        if not self.winfo_ismapped() or not self.winfo_viewable():
+            return
         self._valor_antes_editar = self._valor_actual
         if self._es_opcion_general(self._valor_actual):
             self.entry.delete(0, "end")
@@ -360,6 +376,11 @@ class ComboBuscable(ctk.CTkFrame):
         self._cerrar_dropdown(restaurar=True)
 
     def _abrir_dropdown(self, opciones):
+        if not self.winfo_ismapped() or not self.winfo_viewable():
+            return
+        for otro in list(ComboBuscable._combos_abiertos):
+            if otro is not self:
+                otro._cerrar_dropdown(restaurar=True)
         self._cerrar_dropdown(restaurar=False)
         self._filtradas_actuales = list(opciones)
 
@@ -391,6 +412,7 @@ class ComboBuscable(ctk.CTkFrame):
         )
         self._popup.place(x=x, y=y)
         self._popup.lift()
+        ComboBuscable._combos_abiertos.add(self)
 
         scroll = ctk.CTkScrollableFrame(
             self._popup,
@@ -448,6 +470,7 @@ class ComboBuscable(ctk.CTkFrame):
             btn.bind("<MouseWheel>", _scroll_rueda, add="+")
 
     def _cerrar_dropdown(self, restaurar=False):
+        ComboBuscable._combos_abiertos.discard(self)
         if self._popup is not None:
             try:
                 self._popup.destroy()
@@ -496,6 +519,28 @@ class ComboBuscable(ctk.CTkFrame):
             self._variable = kwargs.pop("variable")
         if kwargs:
             super().configure(**kwargs)
+
+
+def centrar_modal(modal, ancho_deseado, alto_deseado, foco_widget=None):
+    """Ajusta el modal al tamaño disponible en pantalla, lo centra y asigna foco."""
+    modal.update_idletasks()
+    sw = modal.winfo_screenwidth()
+    sh = modal.winfo_screenheight()
+
+    ancho = min(ancho_deseado, max(360, sw - 40))
+    alto = min(alto_deseado, max(360, sh - 90))
+
+    master = modal.master.winfo_toplevel()
+    x = master.winfo_rootx() + (master.winfo_width() - ancho) // 2
+    y = master.winfo_rooty() + (master.winfo_height() - alto) // 2
+
+    x = max(10, min(x, sw - ancho - 10))
+    y = max(10, min(y, sh - alto - 50))
+
+    modal.geometry(f"{ancho}x{alto}+{x}+{y}")
+    modal.grab_set()
+    if foco_widget is not None:
+        foco_widget.focus_set()
 
 
 # ----------------------------------------------------------------------

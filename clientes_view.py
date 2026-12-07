@@ -2,7 +2,7 @@ import os
 import customtkinter as ctk
 from tkinter import ttk, messagebox
 from PIL import Image
-from database import formatear_fecha, armar_direccion, ComboBuscable, TooltipTabla
+from database import formatear_fecha, armar_direccion, ComboBuscable, TooltipTabla, centrar_modal
 
 
 class ModalEditarCliente(ctk.CTkToplevel):
@@ -48,19 +48,68 @@ class ModalEditarCliente(ctk.CTkToplevel):
         )
         card.pack(fill="both", expand=True, padx=20, pady=16)
 
+        # Pie fijo (botones y mensaje de error) antes del cuerpo desplazable para que nunca se corte
+        fila_botones = ctk.CTkFrame(card, fg_color="transparent")
+        fila_botones.pack(fill="x", side="bottom", padx=24, pady=(6, 16))
+        fila_botones.grid_columnconfigure((0, 1), weight=1)
+
+        ctk.CTkButton(
+            fila_botones,
+            text="Cancelar",
+            height=44,
+            fg_color="#FFFFFF",
+            text_color="#1E293B",
+            border_width=1.5,
+            border_color="#94A3B8",
+            hover_color="#E9ECEF",
+            font=("Arial", 16, "bold"),
+            corner_radius=10,
+            command=self.destroy
+        ).grid(row=0, column=0, padx=(0, 8), sticky="ew")
+
+        ctk.CTkButton(
+            fila_botones,
+            text="Guardar cliente",
+            height=44,
+            fg_color="#214328",
+            text_color="#FFFFFF",
+            hover_color="#18321E",
+            font=("Arial", 16, "bold"),
+            corner_radius=10,
+            command=self.guardar
+        ).grid(row=0, column=1, padx=(8, 0), sticky="ew")
+
+        self.lbl_error = ctk.CTkLabel(
+            card,
+            text="",
+            font=("Arial", 14, "bold"),
+            text_color="#C0392B",
+            wraplength=520,
+            justify="center"
+        )
+        self.lbl_error.pack(side="bottom", pady=(4, 2), padx=20)
+
+        body = ctk.CTkScrollableFrame(
+            card,
+            fg_color="transparent",
+            scrollbar_button_color="#CBD5E1",
+            scrollbar_button_hover_color="#94A3B8"
+        )
+        body.pack(fill="both", expand=True, padx=6, pady=(6, 0))
+
         # Nombre completo
-        ctk.CTkLabel(card, text="Nombre del cliente", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
-            anchor="w", padx=24, pady=(16, 4)
+        ctk.CTkLabel(body, text="Nombre del cliente", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", padx=18, pady=(8, 4)
         )
         self.entry_nombre = ctk.CTkEntry(
-            card, height=44, font=("Arial", 16), corner_radius=10,
+            body, height=44, font=("Arial", 16), corner_radius=10,
             border_width=2, border_color="#214328", placeholder_text="Nombre completo"
         )
-        self.entry_nombre.pack(fill="x", padx=24)
+        self.entry_nombre.pack(fill="x", padx=18)
 
         # Teléfono + Estatus del cliente
-        fila_tel_est = ctk.CTkFrame(card, fg_color="transparent")
-        fila_tel_est.pack(fill="x", padx=24, pady=(12, 0))
+        fila_tel_est = ctk.CTkFrame(body, fg_color="transparent")
+        fila_tel_est.pack(fill="x", padx=18, pady=(12, 0))
         fila_tel_est.grid_columnconfigure((0, 1), weight=1, uniform="tel_est")
 
         col_tel = ctk.CTkFrame(fila_tel_est, fg_color="transparent")
@@ -89,8 +138,8 @@ class ModalEditarCliente(ctk.CTkToplevel):
         self.combo_estado_cli.pack(fill="x")
 
         # Estado + Municipio (con búsqueda al escribir)
-        fila_geo1 = ctk.CTkFrame(card, fg_color="transparent")
-        fila_geo1.pack(fill="x", padx=24, pady=(12, 0))
+        fila_geo1 = ctk.CTkFrame(body, fg_color="transparent")
+        fila_geo1.pack(fill="x", padx=18, pady=(12, 0))
         fila_geo1.grid_columnconfigure((0, 1), weight=1, uniform="geo1")
 
         col_ent = ctk.CTkFrame(fila_geo1, fg_color="transparent")
@@ -124,21 +173,21 @@ class ModalEditarCliente(ctk.CTkToplevel):
         self.combo_municipio.pack(fill="x")
 
         # Colonia (con búsqueda al escribir)
-        ctk.CTkLabel(card, text="Colonia", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
-            anchor="w", padx=24, pady=(12, 4)
+        ctk.CTkLabel(body, text="Colonia", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", padx=18, pady=(12, 4)
         )
         self.combo_colonia = ComboBuscable(
-            card,
+            body,
             values=["Cargando..."],
             height=44,
             font=("Arial", 16),
             dropdown_font=("Arial", 15)
         )
-        self.combo_colonia.pack(fill="x", padx=24)
+        self.combo_colonia.pack(fill="x", padx=18)
 
         # Calle + Núm exterior + Núm interior
-        fila_calle = ctk.CTkFrame(card, fg_color="transparent")
-        fila_calle.pack(fill="x", padx=24, pady=(12, 0))
+        fila_calle = ctk.CTkFrame(body, fg_color="transparent")
+        fila_calle.pack(fill="x", padx=18, pady=(12, 0))
         fila_calle.grid_columnconfigure(0, weight=3)
         fila_calle.grid_columnconfigure(1, weight=1)
         fila_calle.grid_columnconfigure(2, weight=1)
@@ -171,66 +220,20 @@ class ModalEditarCliente(ctk.CTkToplevel):
         self.entry_num_int.pack(fill="x")
 
         # Referencias
-        ctk.CTkLabel(card, text="Referencias (opcional)", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
-            anchor="w", padx=24, pady=(12, 4)
+        ctk.CTkLabel(body, text="Referencias (opcional)", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", padx=18, pady=(12, 4)
         )
         self.entry_ref = ctk.CTkEntry(
-            card, height=44, font=("Arial", 16), corner_radius=10,
+            body, height=44, font=("Arial", 16), corner_radius=10,
             border_width=2, border_color="#214328", placeholder_text="Color de fachada, entre calles..."
         )
-        self.entry_ref.pack(fill="x", padx=24)
-
-        self.lbl_error = ctk.CTkLabel(
-            card,
-            text="",
-            font=("Arial", 14, "bold"),
-            text_color="#C0392B",
-            wraplength=520,
-            justify="center"
-        )
-        self.lbl_error.pack(pady=(10, 4), padx=20)
-
-        fila_botones = ctk.CTkFrame(card, fg_color="transparent")
-        fila_botones.pack(fill="x", side="bottom", padx=24, pady=(8, 18))
-        fila_botones.grid_columnconfigure((0, 1), weight=1)
-
-        ctk.CTkButton(
-            fila_botones,
-            text="Cancelar",
-            height=44,
-            fg_color="#FFFFFF",
-            text_color="#1E293B",
-            border_width=1.5,
-            border_color="#94A3B8",
-            hover_color="#E9ECEF",
-            font=("Arial", 16, "bold"),
-            corner_radius=10,
-            command=self.destroy
-        ).grid(row=0, column=0, padx=(0, 8), sticky="ew")
-
-        ctk.CTkButton(
-            fila_botones,
-            text="Guardar cliente",
-            height=44,
-            fg_color="#214328",
-            text_color="#FFFFFF",
-            hover_color="#18321E",
-            font=("Arial", 16, "bold"),
-            corner_radius=10,
-            command=self.guardar
-        ).grid(row=0, column=1, padx=(8, 0), sticky="ew")
+        self.entry_ref.pack(fill="x", padx=18, pady=(0, 10))
 
         self._cargar_catalogos_y_datos()
         self.after(60, self._centrar_y_enfocar)
 
     def _centrar_y_enfocar(self):
-        self.update_idletasks()
-        master = self.master.winfo_toplevel()
-        x = master.winfo_rootx() + (master.winfo_width() - self.winfo_width()) // 2
-        y = master.winfo_rooty() + (master.winfo_height() - self.winfo_height()) // 2
-        self.geometry(f"+{max(x, 0)}+{max(y, 0)}")
-        self.grab_set()
-        self.entry_nombre.focus_set()
+        centrar_modal(self, 620, 760, self.entry_nombre)
 
     def _cargar_catalogos_y_datos(self):
         estados = self.db.consultar(

@@ -3,7 +3,7 @@ from datetime import datetime
 import customtkinter as ctk
 from tkinter import filedialog, messagebox
 from PIL import Image
-from database import ComboBuscable
+from database import ComboBuscable, centrar_modal
 from whatsapp_service import WhatsAppService
 
 
@@ -35,30 +35,9 @@ class ModalCambiarContrasena(ctk.CTkToplevel):
         card = ctk.CTkFrame(self, fg_color="#FFFFFF", corner_radius=12, border_width=1, border_color="#D5DBDB")
         card.pack(fill="both", expand=True, padx=20, pady=18)
 
-        ctk.CTkLabel(
-            card,
-            text=f"Cuenta: {texto_cuenta}",
-            font=("Arial", 16, "bold"),
-            text_color="#214328"
-        ).pack(anchor="w", padx=24, pady=(18, 10))
-
-        self.entry_actual = self._crear_campo_password(card, "Contraseña actual")
-        self.entry_nueva = self._crear_campo_password(card, "Nueva contraseña (mínimo 5 caracteres)")
-        self.entry_confirmar = self._crear_campo_password(card, "Confirmar nueva contraseña")
-        self.entry_confirmar.bind("<Return>", lambda _: self.guardar())
-
-        self.lbl_error = ctk.CTkLabel(
-            card,
-            text="",
-            font=("Arial", 14, "bold"),
-            text_color="#C0392B",
-            wraplength=390,
-            justify="center"
-        )
-        self.lbl_error.pack(pady=(12, 6), padx=20)
-
+        # Pie fijo antes del cuerpo desplazable para que nunca se recorten botones
         fila_botones = ctk.CTkFrame(card, fg_color="transparent")
-        fila_botones.pack(fill="x", side="bottom", padx=24, pady=(8, 20))
+        fila_botones.pack(fill="x", side="bottom", padx=24, pady=(6, 18))
         fila_botones.grid_columnconfigure((0, 1), weight=1)
 
         ctk.CTkButton(
@@ -87,14 +66,44 @@ class ModalCambiarContrasena(ctk.CTkToplevel):
             command=self.guardar
         ).grid(row=0, column=1, padx=(6, 0), sticky="ew")
 
+        self.lbl_error = ctk.CTkLabel(
+            card,
+            text="",
+            font=("Arial", 14, "bold"),
+            text_color="#C0392B",
+            wraplength=390,
+            justify="center"
+        )
+        self.lbl_error.pack(side="bottom", pady=(4, 2), padx=20)
+
+        body = ctk.CTkScrollableFrame(
+            card,
+            fg_color="transparent",
+            scrollbar_button_color="#CBD5E1",
+            scrollbar_button_hover_color="#94A3B8"
+        )
+        body.pack(fill="both", expand=True, padx=6, pady=(6, 0))
+
+        ctk.CTkLabel(
+            body,
+            text=f"Cuenta: {texto_cuenta}",
+            font=("Arial", 16, "bold"),
+            text_color="#214328"
+        ).pack(anchor="w", padx=18, pady=(8, 10))
+
+        self.entry_actual = self._crear_campo_password(body, "Contraseña actual")
+        self.entry_nueva = self._crear_campo_password(body, "Nueva contraseña (mínimo 5 caracteres)")
+        self.entry_confirmar = self._crear_campo_password(body, "Confirmar nueva contraseña")
+        self.entry_confirmar.bind("<Return>", lambda _: self.guardar())
+
         self.after(60, self._centrar_y_enfocar)
 
     def _crear_campo_password(self, parent, etiqueta):
         ctk.CTkLabel(parent, text=etiqueta, font=("Arial", 16, "bold"), text_color="#1E293B").pack(
-            anchor="w", padx=24, pady=(10, 4)
+            anchor="w", padx=18, pady=(10, 4)
         )
         fila = ctk.CTkFrame(parent, fg_color="transparent")
-        fila.pack(fill="x", padx=24)
+        fila.pack(fill="x", padx=18)
 
         entry = ctk.CTkEntry(
             fila,
@@ -131,13 +140,7 @@ class ModalCambiarContrasena(ctk.CTkToplevel):
             boton.configure(fg_color="#E9ECEF")
 
     def _centrar_y_enfocar(self):
-        self.update_idletasks()
-        master = self.master.winfo_toplevel()
-        x = master.winfo_rootx() + (master.winfo_width() - self.winfo_width()) // 2
-        y = master.winfo_rooty() + (master.winfo_height() - self.winfo_height()) // 2
-        self.geometry(f"+{max(x, 0)}+{max(y, 0)}")
-        self.grab_set()
-        self.entry_actual.focus_set()
+        centrar_modal(self, 480, 530, self.entry_actual)
 
     def guardar(self):
         actual = self.entry_actual.get()
@@ -190,37 +193,8 @@ class ModalAgregarAdministrador(ctk.CTkToplevel):
         card = ctk.CTkFrame(self, fg_color="#FFFFFF", corner_radius=12, border_width=1, border_color="#D5DBDB")
         card.pack(fill="both", expand=True, padx=20, pady=16)
 
-        self.entry_nombre = self._crear_input(card, "Nombre completo", "Ej. Carlos Méndez")
-        self.entry_usuario = self._crear_input(card, "Nombre de usuario (máx. 20 caracteres)", "Ej. cmendez")
-        self.entry_telefono = self._crear_input(card, "Teléfono", "Ej. 4491234567")
-        self.entry_correo = self._crear_input(card, "Correo electrónico (opcional)", "Ej. carlos@alfagas.mx")
-
-        ctk.CTkLabel(card, text="Sucursal asignada", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
-            anchor="w", padx=24, pady=(10, 4)
-        )
-        self.combo_sucursal = ComboBuscable(
-            card,
-            values=["Cargando sucursales..."],
-            height=44,
-            font=("Arial", 16),
-            dropdown_font=("Arial", 15)
-        )
-        self.combo_sucursal.pack(fill="x", padx=24)
-
-        self.entry_pass = self._crear_input(card, "Contraseña inicial (mínimo 5 caracteres)", "••••••••", oculto=True)
-
-        self.lbl_error = ctk.CTkLabel(
-            card,
-            text="",
-            font=("Arial", 14, "bold"),
-            text_color="#C0392B",
-            wraplength=450,
-            justify="center"
-        )
-        self.lbl_error.pack(pady=(10, 4), padx=20)
-
         fila_botones = ctk.CTkFrame(card, fg_color="transparent")
-        fila_botones.pack(fill="x", side="bottom", padx=24, pady=(8, 18))
+        fila_botones.pack(fill="x", side="bottom", padx=24, pady=(6, 16))
         fila_botones.grid_columnconfigure((0, 1), weight=1)
 
         ctk.CTkButton(
@@ -249,12 +223,49 @@ class ModalAgregarAdministrador(ctk.CTkToplevel):
             command=self.guardar
         ).grid(row=0, column=1, padx=(6, 0), sticky="ew")
 
+        self.lbl_error = ctk.CTkLabel(
+            card,
+            text="",
+            font=("Arial", 14, "bold"),
+            text_color="#C0392B",
+            wraplength=450,
+            justify="center"
+        )
+        self.lbl_error.pack(side="bottom", pady=(4, 2), padx=20)
+
+        body = ctk.CTkScrollableFrame(
+            card,
+            fg_color="transparent",
+            scrollbar_button_color="#CBD5E1",
+            scrollbar_button_hover_color="#94A3B8"
+        )
+        body.pack(fill="both", expand=True, padx=6, pady=(6, 0))
+
+        self.entry_nombre = self._crear_input(body, "Nombre completo", "Ej. Carlos Méndez")
+        self.entry_usuario = self._crear_input(body, "Nombre de usuario (máx. 20 caracteres)", "Ej. cmendez")
+        self.entry_telefono = self._crear_input(body, "Teléfono", "Ej. 4491234567")
+        self.entry_correo = self._crear_input(body, "Correo electrónico (opcional)", "Ej. carlos@alfagas.mx")
+
+        ctk.CTkLabel(body, text="Sucursal asignada", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", padx=18, pady=(10, 4)
+        )
+        self.combo_sucursal = ComboBuscable(
+            body,
+            values=["Cargando sucursales..."],
+            height=44,
+            font=("Arial", 16),
+            dropdown_font=("Arial", 15)
+        )
+        self.combo_sucursal.pack(fill="x", padx=18)
+
+        self.entry_pass = self._crear_input(body, "Contraseña inicial (mínimo 5 caracteres)", "••••••••", oculto=True)
+
         self._cargar_sucursales()
         self.after(60, self._centrar)
 
     def _crear_input(self, parent, etiqueta, placeholder, oculto=False):
         ctk.CTkLabel(parent, text=etiqueta, font=("Arial", 16, "bold"), text_color="#1E293B").pack(
-            anchor="w", padx=24, pady=(10, 4)
+            anchor="w", padx=18, pady=(10, 4)
         )
         entry = ctk.CTkEntry(
             parent,
@@ -266,7 +277,7 @@ class ModalAgregarAdministrador(ctk.CTkToplevel):
             placeholder_text=placeholder,
             show="•" if oculto else ""
         )
-        entry.pack(fill="x", padx=24)
+        entry.pack(fill="x", padx=18)
         return entry
 
     def _cargar_sucursales(self):
@@ -281,13 +292,7 @@ class ModalAgregarAdministrador(ctk.CTkToplevel):
         self.combo_sucursal.set(opciones[1] if len(opciones) > 1 else opciones[0])
 
     def _centrar(self):
-        self.update_idletasks()
-        master = self.master.winfo_toplevel()
-        x = master.winfo_rootx() + (master.winfo_width() - self.winfo_width()) // 2
-        y = master.winfo_rooty() + (master.winfo_height() - self.winfo_height()) // 2
-        self.geometry(f"+{max(x, 0)}+{max(y, 0)}")
-        self.grab_set()
-        self.entry_nombre.focus_set()
+        centrar_modal(self, 540, 690, self.entry_nombre)
 
     def guardar(self):
         nombre = self.entry_nombre.get().strip()
@@ -348,15 +353,8 @@ class ModalConfigWhatsApp(ctk.CTkToplevel):
         card = ctk.CTkFrame(self, fg_color="#FFFFFF", corner_radius=12, border_width=1, border_color="#D5DBDB")
         card.pack(fill="both", expand=True, padx=20, pady=16)
 
-        cfg = self.wa.config
-        self.entry_num_visible = self._crear_input(card, "Número de empresa / prueba", cfg.get("numero_visible", ""))
-        self.entry_phone_id = self._crear_input(card, "Phone Number ID (Meta)", cfg.get("phone_number_id", ""))
-        self.entry_token = self._crear_input(card, "Token de acceso (Meta)", cfg.get("access_token", ""))
-        self.entry_verify = self._crear_input(card, "Token de verificación Webhook", cfg.get("verify_token", "alfagas_verify_2026"))
-        self.entry_prueba = self._crear_input(card, "Enviar mensaje de prueba a (10 dígitos)", "4491516705")
-
         fila_botones = ctk.CTkFrame(card, fg_color="transparent")
-        fila_botones.pack(fill="x", side="bottom", padx=24, pady=(8, 18))
+        fila_botones.pack(fill="x", side="bottom", padx=24, pady=(6, 16))
         fila_botones.grid_columnconfigure((0, 1), weight=1)
 
         ctk.CTkButton(
@@ -385,11 +383,26 @@ class ModalConfigWhatsApp(ctk.CTkToplevel):
             command=self.guardar
         ).grid(row=0, column=1, padx=(6, 0), sticky="ew")
 
+        body = ctk.CTkScrollableFrame(
+            card,
+            fg_color="transparent",
+            scrollbar_button_color="#CBD5E1",
+            scrollbar_button_hover_color="#94A3B8"
+        )
+        body.pack(fill="both", expand=True, padx=6, pady=(6, 0))
+
+        cfg = self.wa.config
+        self.entry_num_visible = self._crear_input(body, "Número de empresa / prueba", cfg.get("numero_visible", ""))
+        self.entry_phone_id = self._crear_input(body, "Phone Number ID (Meta)", cfg.get("phone_number_id", ""))
+        self.entry_token = self._crear_input(body, "Token de acceso (Meta)", cfg.get("access_token", ""))
+        self.entry_verify = self._crear_input(body, "Token de verificación Webhook", cfg.get("verify_token", "alfagas_verify_2026"))
+        self.entry_prueba = self._crear_input(body, "Enviar mensaje de prueba a (10 dígitos)", "4491516705")
+
         self.after(60, self._centrar)
 
     def _crear_input(self, parent, etiqueta, valor_inicial):
         ctk.CTkLabel(parent, text=etiqueta, font=("Arial", 15, "bold"), text_color="#1E293B").pack(
-            anchor="w", padx=24, pady=(10, 4)
+            anchor="w", padx=18, pady=(10, 4)
         )
         entry = ctk.CTkEntry(
             parent,
@@ -399,18 +412,13 @@ class ModalConfigWhatsApp(ctk.CTkToplevel):
             border_width=2,
             border_color="#214328"
         )
-        entry.pack(fill="x", padx=24)
+        entry.pack(fill="x", padx=18)
         if valor_inicial:
             entry.insert(0, valor_inicial)
         return entry
 
     def _centrar(self):
-        self.update_idletasks()
-        master = self.master.winfo_toplevel()
-        x = master.winfo_rootx() + (master.winfo_width() - self.winfo_width()) // 2
-        y = master.winfo_rooty() + (master.winfo_height() - self.winfo_height()) // 2
-        self.geometry(f"+{max(x, 0)}+{max(y, 0)}")
-        self.grab_set()
+        centrar_modal(self, 560, 620, self.entry_token)
 
     def _aplicar_en_memoria(self):
         nueva = dict(self.wa.config)

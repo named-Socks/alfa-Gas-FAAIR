@@ -3,7 +3,7 @@ import re
 import customtkinter as ctk
 from tkinter import ttk, messagebox
 from PIL import Image
-from database import armar_direccion, ComboBuscable, TooltipTabla
+from database import armar_direccion, ComboBuscable, TooltipTabla, centrar_modal
 
 
 class ModalNuevoPedido(ctk.CTkToplevel):
@@ -46,26 +46,75 @@ class ModalNuevoPedido(ctk.CTkToplevel):
         )
         card.pack(fill="both", expand=True, padx=20, pady=18)
 
+        # Pie fijo antes del cuerpo desplazable para evitar cortes en los botones
+        fila_botones = ctk.CTkFrame(card, fg_color="transparent")
+        fila_botones.pack(fill="x", side="bottom", padx=24, pady=(6, 18))
+        fila_botones.grid_columnconfigure((0, 1), weight=1)
+
+        ctk.CTkButton(
+            fila_botones,
+            text="Cancelar",
+            height=44,
+            fg_color="#FFFFFF",
+            text_color="#1E293B",
+            border_width=1.5,
+            border_color="#94A3B8",
+            hover_color="#E9ECEF",
+            font=("Arial", 16, "bold"),
+            corner_radius=10,
+            command=self.destroy
+        ).grid(row=0, column=0, padx=(0, 6), sticky="ew")
+
+        ctk.CTkButton(
+            fila_botones,
+            text="Registrar pedido",
+            height=44,
+            fg_color="#214328",
+            text_color="#FFFFFF",
+            hover_color="#18321E",
+            font=("Arial", 16, "bold"),
+            corner_radius=10,
+            command=self.guardar
+        ).grid(row=0, column=1, padx=(6, 0), sticky="ew")
+
+        self.lbl_error = ctk.CTkLabel(
+            card,
+            text="",
+            font=("Arial", 14, "bold"),
+            text_color="#C0392B",
+            wraplength=460,
+            justify="center"
+        )
+        self.lbl_error.pack(side="bottom", pady=(4, 2), padx=20)
+
+        body = ctk.CTkScrollableFrame(
+            card,
+            fg_color="transparent",
+            scrollbar_button_color="#CBD5E1",
+            scrollbar_button_hover_color="#94A3B8"
+        )
+        body.pack(fill="both", expand=True, padx=6, pady=(6, 0))
+
         # Cliente (buscable al escribir nombre o teléfono)
-        ctk.CTkLabel(card, text="Cliente (escribe nombre o teléfono)", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
-            anchor="w", padx=24, pady=(18, 4)
+        ctk.CTkLabel(body, text="Cliente (escribe nombre o teléfono)", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", padx=18, pady=(8, 4)
         )
         self.combo_cliente = ComboBuscable(
-            card,
+            body,
             values=["Cargando clientes..."],
             height=44,
             font=("Arial", 16),
             dropdown_font=("Arial", 15),
             command=self._al_cambiar_cliente
         )
-        self.combo_cliente.pack(fill="x", padx=24)
+        self.combo_cliente.pack(fill="x", padx=18)
 
         # Dirección de entrega
-        ctk.CTkLabel(card, text="Dirección de entrega", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
-            anchor="w", padx=24, pady=(12, 4)
+        ctk.CTkLabel(body, text="Dirección de entrega", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", padx=18, pady=(12, 4)
         )
         self.lbl_direccion = ctk.CTkLabel(
-            card,
+            body,
             text="Selecciona un cliente para ver su dirección",
             font=("Arial", 15),
             text_color="#374151",
@@ -74,28 +123,28 @@ class ModalNuevoPedido(ctk.CTkToplevel):
             anchor="w",
             padx=12,
             pady=10,
-            wraplength=450,
+            wraplength=440,
             justify="left"
         )
-        self.lbl_direccion.pack(fill="x", padx=24)
+        self.lbl_direccion.pack(fill="x", padx=18)
 
         # Producto (buscable)
-        ctk.CTkLabel(card, text="Producto", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
-            anchor="w", padx=24, pady=(12, 4)
+        ctk.CTkLabel(body, text="Producto", font=("Arial", 16, "bold"), text_color="#1E293B").pack(
+            anchor="w", padx=18, pady=(12, 4)
         )
         self.combo_producto = ComboBuscable(
-            card,
+            body,
             values=["Cargando productos..."],
             height=44,
             font=("Arial", 16),
             dropdown_font=("Arial", 15),
             command=self._al_cambiar_producto
         )
-        self.combo_producto.pack(fill="x", padx=24)
+        self.combo_producto.pack(fill="x", padx=18)
 
         # Cantidad + Estatus inicial
-        fila_cant_est = ctk.CTkFrame(card, fg_color="transparent")
-        fila_cant_est.pack(fill="x", padx=24, pady=(12, 0))
+        fila_cant_est = ctk.CTkFrame(body, fg_color="transparent")
+        fila_cant_est.pack(fill="x", padx=18, pady=(12, 0))
         fila_cant_est.grid_columnconfigure((0, 1), weight=1, uniform="cant_est")
 
         col_cant = ctk.CTkFrame(fila_cant_est, fg_color="transparent")
@@ -137,8 +186,8 @@ class ModalNuevoPedido(ctk.CTkToplevel):
         )
         self.combo_estado.pack(fill="x")
 
-        resumen_box = ctk.CTkFrame(card, fg_color="#EAFAF1", corner_radius=10)
-        resumen_box.pack(fill="x", padx=24, pady=(16, 0))
+        resumen_box = ctk.CTkFrame(body, fg_color="#EAFAF1", corner_radius=10)
+        resumen_box.pack(fill="x", padx=18, pady=(16, 8))
 
         self.lbl_total = ctk.CTkLabel(
             resumen_box,
@@ -148,57 +197,11 @@ class ModalNuevoPedido(ctk.CTkToplevel):
         )
         self.lbl_total.pack(pady=10)
 
-        self.lbl_error = ctk.CTkLabel(
-            card,
-            text="",
-            font=("Arial", 14, "bold"),
-            text_color="#C0392B",
-            wraplength=460,
-            justify="center"
-        )
-        self.lbl_error.pack(pady=(10, 4), padx=20)
-
-        fila_botones = ctk.CTkFrame(card, fg_color="transparent")
-        fila_botones.pack(fill="x", side="bottom", padx=24, pady=(8, 20))
-        fila_botones.grid_columnconfigure((0, 1), weight=1)
-
-        ctk.CTkButton(
-            fila_botones,
-            text="Cancelar",
-            height=44,
-            fg_color="#FFFFFF",
-            text_color="#1E293B",
-            border_width=1.5,
-            border_color="#94A3B8",
-            hover_color="#E9ECEF",
-            font=("Arial", 16, "bold"),
-            corner_radius=10,
-            command=self.destroy
-        ).grid(row=0, column=0, padx=(0, 6), sticky="ew")
-
-        ctk.CTkButton(
-            fila_botones,
-            text="Registrar pedido",
-            height=44,
-            fg_color="#214328",
-            text_color="#FFFFFF",
-            hover_color="#18321E",
-            font=("Arial", 16, "bold"),
-            corner_radius=10,
-            command=self.guardar
-        ).grid(row=0, column=1, padx=(6, 0), sticky="ew")
-
         self._cargar_catalogos()
         self.after(60, self._centrar_y_enfocar)
 
     def _centrar_y_enfocar(self):
-        self.update_idletasks()
-        master = self.master.winfo_toplevel()
-        x = master.winfo_rootx() + (master.winfo_width() - self.winfo_width()) // 2
-        y = master.winfo_rooty() + (master.winfo_height() - self.winfo_height()) // 2
-        self.geometry(f"+{max(x, 0)}+{max(y, 0)}")
-        self.grab_set()
-        self.entry_cantidad.focus_set()
+        centrar_modal(self, 560, 680, self.entry_cantidad)
 
     def _cargar_catalogos(self):
         sql_clientes = """

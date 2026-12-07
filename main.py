@@ -1,6 +1,6 @@
 import customtkinter as ctk
 from tkinter import ttk
-from database import BaseDatosLocal
+from database import BaseDatosLocal, ComboBuscable
 from login_view import LoginView
 from menu_view import MenuView
 from clientes_view import ClientesView
@@ -111,13 +111,19 @@ class AlfaGasApp(ctk.CTk):
             vista = ClaseVista(parent=self.contenedor, controller=self)
             self.vistas[nombre] = vista
             vista.grid(row=0, column=0, sticky="nsew")
+            vista.grid_remove()
 
         self.contenedor.grid_rowconfigure(0, weight=1)
         self.contenedor.grid_columnconfigure(0, weight=1)
 
     def mostrar_pantalla(self, nombre_pantalla):
+        ComboBuscable.cerrar_todos()
         vista = self.vistas.get(nombre_pantalla)
         if vista:
+            for nombre, otra in self.vistas.items():
+                if nombre != nombre_pantalla:
+                    otra.grid_remove()
+            vista.grid(row=0, column=0, sticky="nsew")
             vista.tkraise()
 
 

@@ -4,7 +4,7 @@ import os
 import customtkinter as ctk
 from tkinter import ttk, messagebox
 from PIL import Image
-from database import formatear_fecha, ComboBuscable
+from database import formatear_fecha, ComboBuscable, centrar_modal
 
 
 class _MiniCalendario(ctk.CTkToplevel):
@@ -150,31 +150,75 @@ class ModalActualizarPrecio(ctk.CTkToplevel):
         card = ctk.CTkFrame(self, fg_color="#FFFFFF", corner_radius=12, border_width=1, border_color="#D5DBDB")
         card.pack(fill="both", expand=True, padx=20, pady=16)
 
-        ctk.CTkLabel(
+        # Pie fijo antes del cuerpo desplazable para que los botones nunca se corten
+        btns = ctk.CTkFrame(card, fg_color="transparent")
+        btns.pack(fill="x", side="bottom", padx=24, pady=(6, 16))
+        btns.grid_columnconfigure((0, 1), weight=1)
+
+        ctk.CTkButton(
+            btns,
+            text="Cancelar",
+            height=44,
+            fg_color="#FFFFFF",
+            text_color="#1E293B",
+            border_width=1.5,
+            border_color="#94A3B8",
+            hover_color="#E9ECEF",
+            font=("Arial", 15, "bold"),
+            corner_radius=10,
+            command=self.destroy
+        ).grid(row=0, column=0, padx=(0, 6), sticky="ew")
+
+        ctk.CTkButton(
+            btns,
+            text="Guardar precio",
+            height=44,
+            fg_color="#214328",
+            text_color="#FFFFFF",
+            hover_color="#18321E",
+            font=("Arial", 15, "bold"),
+            corner_radius=10,
+            command=self.guardar
+        ).grid(row=0, column=1, padx=(6, 0), sticky="ew")
+
+        self.lbl_error = ctk.CTkLabel(
+            card, text="", font=("Arial", 13, "bold"), text_color="#C0392B", wraplength=390, justify="center"
+        )
+        self.lbl_error.pack(side="bottom", pady=(4, 2), padx=20)
+
+        body = ctk.CTkScrollableFrame(
             card,
+            fg_color="transparent",
+            scrollbar_button_color="#CBD5E1",
+            scrollbar_button_hover_color="#94A3B8"
+        )
+        body.pack(fill="both", expand=True, padx=6, pady=(6, 0))
+
+        ctk.CTkLabel(
+            body,
             text=f"Producto: {producto['nombre_producto']}",
             font=("Arial", 16, "bold"),
             text_color="#1E293B"
-        ).pack(anchor="w", padx=24, pady=(16, 4))
+        ).pack(anchor="w", padx=18, pady=(8, 4))
 
         precio_act = float(producto["precio_producto"] or 0)
         ctk.CTkLabel(
-            card,
+            body,
             text=f"Precio vigente actual: ${precio_act:,.2f}",
             font=("Arial", 14),
             text_color="#4B5563"
-        ).pack(anchor="w", padx=24, pady=(0, 12))
+        ).pack(anchor="w", padx=18, pady=(0, 12))
 
         # Nuevo precio
         ctk.CTkLabel(
-            card,
+            body,
             text="Nuevo precio ($ MXN) *",
             font=("Arial", 15, "bold"),
             text_color="#1E293B"
-        ).pack(anchor="w", padx=24, pady=(0, 4))
+        ).pack(anchor="w", padx=18, pady=(0, 4))
 
         self.entry_precio = ctk.CTkEntry(
-            card,
+            body,
             height=42,
             font=("Arial", 15),
             corner_radius=10,
@@ -182,19 +226,19 @@ class ModalActualizarPrecio(ctk.CTkToplevel):
             border_color="#214328",
             placeholder_text="Ej. 220.00"
         )
-        self.entry_precio.pack(fill="x", padx=24)
+        self.entry_precio.pack(fill="x", padx=18)
         self.entry_precio.bind("<Return>", lambda _: self.guardar())
 
         # Fecha de inicio
         ctk.CTkLabel(
-            card,
+            body,
             text="Fecha de inicio (DD/MM/AAAA) *",
             font=("Arial", 15, "bold"),
             text_color="#1E293B"
-        ).pack(anchor="w", padx=24, pady=(12, 4))
+        ).pack(anchor="w", padx=18, pady=(12, 4))
 
-        fila_inicio = ctk.CTkFrame(card, fg_color="transparent")
-        fila_inicio.pack(fill="x", padx=24)
+        fila_inicio = ctk.CTkFrame(body, fg_color="transparent")
+        fila_inicio.pack(fill="x", padx=18)
 
         self.entry_inicio = ctk.CTkEntry(
             fila_inicio,
@@ -225,14 +269,14 @@ class ModalActualizarPrecio(ctk.CTkToplevel):
 
         # Fecha de fin
         ctk.CTkLabel(
-            card,
+            body,
             text="Fecha de fin (opcional — vacío = vigente)",
             font=("Arial", 15, "bold"),
             text_color="#1E293B"
-        ).pack(anchor="w", padx=24, pady=(12, 4))
+        ).pack(anchor="w", padx=18, pady=(12, 4))
 
-        fila_fin = ctk.CTkFrame(card, fg_color="transparent")
-        fila_fin.pack(fill="x", padx=24)
+        fila_fin = ctk.CTkFrame(body, fg_color="transparent")
+        fila_fin.pack(fill="x", padx=18, pady=(0, 10))
 
         self.entry_fin = ctk.CTkEntry(
             fila_fin,
@@ -275,39 +319,6 @@ class ModalActualizarPrecio(ctk.CTkToplevel):
             command=lambda: self._abrir_calendario(self.entry_fin)
         ).pack(side="right")
 
-        self.lbl_error = ctk.CTkLabel(card, text="", font=("Arial", 13, "bold"), text_color="#C0392B")
-        self.lbl_error.pack(pady=(10, 4))
-
-        btns = ctk.CTkFrame(card, fg_color="transparent")
-        btns.pack(fill="x", side="bottom", padx=24, pady=(6, 18))
-        btns.grid_columnconfigure((0, 1), weight=1)
-
-        ctk.CTkButton(
-            btns,
-            text="Cancelar",
-            height=44,
-            fg_color="#FFFFFF",
-            text_color="#1E293B",
-            border_width=1.5,
-            border_color="#94A3B8",
-            hover_color="#E9ECEF",
-            font=("Arial", 15, "bold"),
-            corner_radius=10,
-            command=self.destroy
-        ).grid(row=0, column=0, padx=(0, 6), sticky="ew")
-
-        ctk.CTkButton(
-            btns,
-            text="Guardar precio",
-            height=44,
-            fg_color="#214328",
-            text_color="#FFFFFF",
-            hover_color="#18321E",
-            font=("Arial", 15, "bold"),
-            corner_radius=10,
-            command=self.guardar
-        ).grid(row=0, column=1, padx=(6, 0), sticky="ew")
-
         self.after(60, self._centrar)
 
     @staticmethod
@@ -330,15 +341,7 @@ class ModalActualizarPrecio(ctk.CTkToplevel):
         _MiniCalendario(self, fecha_actual, poner_fecha)
 
     def _centrar(self):
-        self.update_idletasks()
-        ancho = max(490, self.winfo_reqwidth())
-        alto = max(560, self.winfo_reqheight() + 14)
-        master = self.master.winfo_toplevel()
-        x = master.winfo_rootx() + (master.winfo_width() - ancho) // 2
-        y = master.winfo_rooty() + (master.winfo_height() - alto) // 2
-        self.geometry(f"{ancho}x{alto}+{max(x, 0)}+{max(y, 0)}")
-        self.grab_set()
-        self.entry_precio.focus_set()
+        centrar_modal(self, 490, 580, self.entry_precio)
 
     def guardar(self):
         texto = self.entry_precio.get().strip().replace("$", "").replace(",", ".")
