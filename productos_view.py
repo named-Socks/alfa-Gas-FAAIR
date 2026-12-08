@@ -385,6 +385,223 @@ class ModalActualizarPrecio(ctk.CTkToplevel):
             self.lbl_error.configure(text=msg)
 
 
+class ModalNuevoProducto(ctk.CTkToplevel):
+    """Ventana emergente para dar de alta un producto y opcionalmente su precio inicial."""
+
+    def __init__(self, parent, db, nombre_admin, al_guardar):
+        super().__init__(parent)
+        self.db = db
+        self.nombre_admin = nombre_admin
+        self.al_guardar = al_guardar
+
+        self.title("Nuevo producto - Alfa Gas")
+        self.geometry("510x670")
+        self.resizable(False, False)
+        self.configure(fg_color="#F4F6F7")
+        self.transient(parent.winfo_toplevel())
+        self.bind("<Escape>", lambda _: self.destroy())
+
+        header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=64)
+        header.pack(fill="x", side="top")
+        header.pack_propagate(False)
+        ctk.CTkLabel(
+            header,
+            text="➕ Registrar nuevo producto",
+            font=("Arial", 21, "bold"),
+            text_color="#FFFFFF"
+        ).pack(side="left", padx=24)
+
+        card = ctk.CTkFrame(self, fg_color="#FFFFFF", corner_radius=12, border_width=1, border_color="#D5DBDB")
+        card.pack(fill="both", expand=True, padx=18, pady=14)
+
+        footer = ctk.CTkFrame(card, fg_color="transparent")
+        footer.pack(fill="x", side="bottom", padx=18, pady=(0, 14))
+
+        self.lbl_error = ctk.CTkLabel(footer, text="", font=("Arial", 13, "bold"), text_color="#C0392B", wraplength=430)
+        self.lbl_error.pack(anchor="w", pady=(0, 8))
+
+        btns = ctk.CTkFrame(footer, fg_color="transparent")
+        btns.pack(fill="x")
+        ctk.CTkButton(
+            btns, text="Cancelar", height=42, fg_color="#E5E7EB", hover_color="#D1D5DB",
+            text_color="#1E293B", font=("Arial", 15, "bold"), corner_radius=10, command=self.destroy
+        ).pack(side="left", expand=True, fill="x", padx=(0, 8))
+        ctk.CTkButton(
+            btns, text="💾 Guardar producto", height=42, fg_color="#214328", hover_color="#18321E",
+            text_color="#FFFFFF", font=("Arial", 15, "bold"), corner_radius=10, command=self.guardar
+        ).pack(side="right", expand=True, fill="x", padx=(8, 0))
+
+        body = ctk.CTkScrollableFrame(card, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=10, pady=(10, 6))
+
+        # Código y Capacidad en una fila
+        fila_cod = ctk.CTkFrame(body, fg_color="transparent")
+        fila_cod.pack(fill="x", padx=8, pady=(4, 6))
+
+        col_cod = ctk.CTkFrame(fila_cod, fg_color="transparent")
+        col_cod.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        ctk.CTkLabel(col_cod, text="Código (máx. 8):", font=("Arial", 14, "bold"), text_color="#1E293B").pack(anchor="w")
+        self.entry_codigo = ctk.CTkEntry(
+            col_cod, height=40, font=("Arial", 14), corner_radius=8,
+            border_width=1.5, border_color="#94A3B8", placeholder_text="Ej: CIL-50"
+        )
+        self.entry_codigo.pack(fill="x", pady=(4, 0))
+
+        col_cap = ctk.CTkFrame(fila_cod, fg_color="transparent")
+        col_cap.pack(side="right", fill="x", expand=True, padx=(8, 0))
+        ctk.CTkLabel(col_cap, text="Capacidad (kg):", font=("Arial", 14, "bold"), text_color="#1E293B").pack(anchor="w")
+        self.entry_capacidad = ctk.CTkEntry(
+            col_cap, height=40, font=("Arial", 14), corner_radius=8,
+            border_width=1.5, border_color="#94A3B8", placeholder_text="Ej: 50"
+        )
+        self.entry_capacidad.pack(fill="x", pady=(4, 0))
+
+        ctk.CTkLabel(body, text="Nombre del producto:", font=("Arial", 14, "bold"), text_color="#1E293B").pack(anchor="w", padx=8, pady=(6, 4))
+        self.entry_nombre = ctk.CTkEntry(
+            body, height=40, font=("Arial", 14), corner_radius=8,
+            border_width=1.5, border_color="#94A3B8", placeholder_text="Ej: Cilindro Gas LP 50 kg"
+        )
+        self.entry_nombre.pack(fill="x", padx=8, pady=(0, 8))
+
+        ctk.CTkLabel(body, text="Tipo de producto:", font=("Arial", 14, "bold"), text_color="#1E293B").pack(anchor="w", padx=8, pady=(4, 4))
+        self.combo_tipo = ctk.CTkOptionMenu(
+            body,
+            values=["CILINDRO_PORTATIL", "GAS_ESTACIONARIO"],
+            height=40,
+            font=("Arial", 14),
+            fg_color="#EEF4F0",
+            button_color="#214328",
+            button_hover_color="#18321E",
+            text_color="#1E293B",
+            command=self._al_cambiar_tipo
+        )
+        self.combo_tipo.set("CILINDRO_PORTATIL")
+        self.combo_tipo.pack(fill="x", padx=8, pady=(0, 10))
+
+        ctk.CTkLabel(
+            body, text="Precio inicial ($) — opcional:", font=("Arial", 14, "bold"), text_color="#1E293B"
+        ).pack(anchor="w", padx=8, pady=(6, 4))
+        self.entry_precio = ctk.CTkEntry(
+            body, height=40, font=("Arial", 14), corner_radius=8,
+            border_width=1.5, border_color="#94A3B8", placeholder_text="Ej: 436.00 (dejar vacío si aún no tiene)"
+        )
+        self.entry_precio.pack(fill="x", padx=8, pady=(0, 8))
+
+        ctk.CTkLabel(body, text="Fecha de inicio (si registras precio):", font=("Arial", 14, "bold"), text_color="#1E293B").pack(anchor="w", padx=8, pady=(4, 4))
+        fila_ini = ctk.CTkFrame(body, fg_color="transparent")
+        fila_ini.pack(fill="x", padx=8, pady=(0, 8))
+        self.entry_inicio = ctk.CTkEntry(
+            fila_ini, height=40, font=("Arial", 14), corner_radius=8,
+            border_width=1.5, border_color="#94A3B8", placeholder_text="DD/MM/AAAA"
+        )
+        self.entry_inicio.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self.entry_inicio.insert(0, date.today().strftime("%d/%m/%Y"))
+        ctk.CTkButton(
+            fila_ini, text="📅", width=44, height=40, fg_color="#EEF4F0", hover_color="#D5E5DA",
+            text_color="#214328", border_width=1.5, border_color="#214328", corner_radius=8,
+            command=lambda: self._abrir_calendario(self.entry_inicio)
+        ).pack(side="right")
+
+        ctk.CTkLabel(body, text="Fecha de fin (opcional — vacío = vigente):", font=("Arial", 14, "bold"), text_color="#1E293B").pack(anchor="w", padx=8, pady=(4, 4))
+        fila_fin = ctk.CTkFrame(body, fg_color="transparent")
+        fila_fin.pack(fill="x", padx=8, pady=(0, 8))
+        self.entry_fin = ctk.CTkEntry(
+            fila_fin, height=40, font=("Arial", 14), corner_radius=8,
+            border_width=1.5, border_color="#94A3B8", placeholder_text="Sin fecha de fin (Vigente)"
+        )
+        self.entry_fin.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        ctk.CTkButton(
+            fila_fin, text="✕", width=38, height=40, fg_color="#F8F9FA", hover_color="#FADBD8",
+            text_color="#C0392B", border_width=1.5, border_color="#CBD5E1", corner_radius=8,
+            command=lambda: self.entry_fin.delete(0, "end")
+        ).pack(side="right", padx=(6, 0))
+        ctk.CTkButton(
+            fila_fin, text="📅", width=44, height=40, fg_color="#EEF4F0", hover_color="#D5E5DA",
+            text_color="#214328", border_width=1.5, border_color="#214328", corner_radius=8,
+            command=lambda: self._abrir_calendario(self.entry_fin)
+        ).pack(side="right")
+
+        self.after(60, lambda: centrar_modal(self, 510, 670, self.entry_codigo))
+
+    def _al_cambiar_tipo(self, tipo):
+        if tipo == "GAS_ESTACIONARIO":
+            self.entry_capacidad.delete(0, "end")
+            self.entry_capacidad.configure(state="disabled", placeholder_text="No aplica")
+        else:
+            self.entry_capacidad.configure(state="normal", placeholder_text="Ej: 50")
+
+    def _abrir_calendario(self, entry_destino):
+        fecha_actual = ModalActualizarPrecio._parsear_fecha(entry_destino.get()) or date.today()
+
+        def poner_fecha(f):
+            entry_destino.delete(0, "end")
+            entry_destino.insert(0, f.strftime("%d/%m/%Y"))
+
+        _MiniCalendario(self, fecha_actual, poner_fecha)
+
+    def guardar(self):
+        codigo = self.entry_codigo.get().strip().upper()
+        nombre = self.entry_nombre.get().strip()
+        tipo = self.combo_tipo.get()
+
+        capacidad = None
+        if tipo == "CILINDRO_PORTATIL":
+            txt_cap = self.entry_capacidad.get().strip().replace(",", ".")
+            try:
+                capacidad = round(float(txt_cap), 2)
+            except ValueError:
+                self.lbl_error.configure(text="Ingresa una capacidad en kg numérica válida.")
+                return
+            if capacidad <= 0:
+                self.lbl_error.configure(text="La capacidad en kg debe ser mayor a 0.")
+                return
+
+        txt_precio = self.entry_precio.get().strip().replace("$", "").replace(",", ".")
+        precio_inicial = None
+        f_inicio = None
+        f_fin = None
+        if txt_precio:
+            try:
+                precio_inicial = round(float(txt_precio), 2)
+            except ValueError:
+                self.lbl_error.configure(text="Ingresa un precio inicial numérico válido.")
+                return
+            if precio_inicial <= 0:
+                self.lbl_error.configure(text="El precio inicial debe ser mayor a $0.00.")
+                return
+
+            f_inicio = ModalActualizarPrecio._parsear_fecha(self.entry_inicio.get())
+            if not f_inicio:
+                self.lbl_error.configure(text="Ingresa una fecha de inicio válida (DD/MM/AAAA).")
+                return
+            txt_fin = self.entry_fin.get().strip()
+            if txt_fin:
+                f_fin = ModalActualizarPrecio._parsear_fecha(txt_fin)
+                if not f_fin:
+                    self.lbl_error.configure(text="La fecha de fin no es válida (DD/MM/AAAA).")
+                    return
+                if f_fin < f_inicio:
+                    self.lbl_error.configure(text="La fecha de fin no puede ser anterior a la de inicio.")
+                    return
+
+        ok, msg = self.db.crear_producto(
+            codigo_producto=codigo,
+            nombre_producto=nombre,
+            tipo_producto=tipo,
+            capacidad_kg=capacidad,
+            precio_inicial=precio_inicial,
+            fecha_inicio=f_inicio.strftime("%Y-%m-%d") if f_inicio else None,
+            fecha_fin=f_fin.strftime("%Y-%m-%d") if f_fin else None,
+            nombre_admin=self.nombre_admin
+        )
+        if ok:
+            self.destroy()
+            self.al_guardar()
+            messagebox.showinfo("Producto registrado", msg)
+        else:
+            self.lbl_error.configure(text=msg)
+
+
 class ProductosView(ctk.CTkFrame):
     def __init__(self, parent, controller):
         super().__init__(parent, fg_color="transparent")
@@ -470,32 +687,32 @@ class ProductosView(ctk.CTkFrame):
 
         self.combo_vigencia = ComboBuscable(
             top_bar,
-            values=["Solo precios vigentes", "Todo el historial"],
-            width=240,
+            values=["Solo precios activos", "Todo el historial"],
+            width=225,
             height=44,
             font=("Arial", 16),
             dropdown_font=("Arial", 15),
             command=lambda _: self.cargar_datos()
         )
-        self.combo_vigencia.pack(side="left", padx=(0, 12), pady=12)
+        self.combo_vigencia.pack(side="left", padx=(0, 10), pady=12)
 
         self.combo_tipo = ComboBuscable(
             top_bar,
-            values=["Todos los tipos", "GAS_ESTACIONARIO", "CILINDRO"],
+            values=["Todos los tipos", "GAS_ESTACIONARIO", "CILINDRO_PORTATIL"],
             width=235,
             height=44,
             font=("Arial", 16),
             dropdown_font=("Arial", 15),
             command=lambda _: self.cargar_datos()
         )
-        self.combo_tipo.pack(side="left", padx=(0, 12), pady=12)
+        self.combo_tipo.pack(side="left", padx=(0, 10), pady=12)
 
         self.entry_buscar = ctk.CTkEntry(
             top_bar,
             placeholder_text="🔍 Buscar producto o código...",
-            width=260,
+            width=230,
             height=44,
-            font=("Arial", 16),
+            font=("Arial", 15),
             fg_color="#FFFFFF",
             text_color="#111827",
             border_width=2,
@@ -507,16 +724,42 @@ class ProductosView(ctk.CTkFrame):
 
         ctk.CTkButton(
             top_bar,
+            text="➕ Nuevo producto",
+            width=165,
+            height=44,
+            fg_color="#1E40AF",
+            hover_color="#1E3A8A",
+            text_color="#FFFFFF",
+            font=("Arial", 15, "bold"),
+            corner_radius=10,
+            command=self._abrir_nuevo_producto
+        ).pack(side="right", padx=(6, 16), pady=12)
+
+        ctk.CTkButton(
+            top_bar,
+            text="⛔ Desactivar",
+            width=130,
+            height=44,
+            fg_color="#991B1B",
+            hover_color="#7F1D1D",
+            text_color="#FFFFFF",
+            font=("Arial", 15, "bold"),
+            corner_radius=10,
+            command=self._desactivar_precio_seleccionado
+        ).pack(side="right", padx=(6, 0), pady=12)
+
+        ctk.CTkButton(
+            top_bar,
             text="💲 Actualizar precio",
-            width=185,
+            width=175,
             height=44,
             fg_color="#214328",
             hover_color="#18321E",
             text_color="#FFFFFF",
-            font=("Arial", 16, "bold"),
+            font=("Arial", 15, "bold"),
             corner_radius=10,
             command=self._abrir_actualizar_precio
-        ).pack(side="right", padx=(10, 16), pady=12)
+        ).pack(side="right", padx=(6, 0), pady=12)
 
         tabla_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
         tabla_frame.pack(fill="both", expand=True, padx=20, pady=(4, 18))
@@ -524,7 +767,7 @@ class ProductosView(ctk.CTkFrame):
         scroll_y = ttk.Scrollbar(tabla_frame, orient="vertical")
         scroll_x = ttk.Scrollbar(tabla_frame, orient="horizontal")
 
-        columnas = ("codigo", "nombre", "tipo", "precio", "inicio", "fin", "admin")
+        columnas = ("codigo", "nombre", "tipo", "precio", "inicio", "fin", "estado", "admin")
         self.tabla = ttk.Treeview(
             tabla_frame,
             columns=columnas,
@@ -535,8 +778,8 @@ class ProductosView(ctk.CTkFrame):
         scroll_y.config(command=self.tabla.yview)
         scroll_x.config(command=self.tabla.xview)
 
-        encabezados = ["Código", "Producto", "Tipo", "Precio", "Vigente desde", "Vigente hasta", "Registró"]
-        anchos = [110, 260, 185, 130, 155, 205, 180]
+        encabezados = ["Código", "Producto", "Tipo", "Precio", "Vigente desde", "Vigente hasta", "Estado", "Registró"]
+        anchos = [100, 240, 175, 115, 140, 185, 105, 160]
         for col, texto, ancho in zip(columnas, encabezados, anchos):
             self.tabla.heading(col, text=texto)
             self.tabla.column(col, anchor="center", width=ancho, minwidth=ancho)
@@ -549,6 +792,41 @@ class ProductosView(ctk.CTkFrame):
         self.controller.admin_actual = None
         self.controller.id_sucursal_actual = None
         self.controller.mostrar_pantalla("login")
+
+    def _abrir_nuevo_producto(self):
+        if self._modal is not None and self._modal.winfo_exists():
+            self._modal.focus()
+            return
+        self._modal = ModalNuevoProducto(
+            self,
+            db=self.controller.db,
+            nombre_admin=self.controller.admin_actual,
+            al_guardar=self.cargar_datos
+        )
+
+    def _desactivar_precio_seleccionado(self):
+        sel = self.tabla.selection()
+        if not sel:
+            messagebox.showwarning("Selecciona un precio", "Haz clic sobre un precio activo en la tabla para desactivarlo.")
+            return
+        fila = self._filas_cache.get(sel[0])
+        if not fila or not fila.get("id_precio"):
+            messagebox.showwarning("Sin precio", "El producto seleccionado no tiene un registro de precio.")
+            return
+        if fila.get("activo") != 1:
+            messagebox.showinfo("Precio inactivo", "Este registro de precio ya se encuentra inactivo.")
+            return
+        if not messagebox.askyesno(
+            "Confirmar desactivación",
+            f"¿Deseas marcar como inactivo el precio ${float(fila['precio_producto']):,.2f} de '{fila['nombre_producto']}'?"
+        ):
+            return
+        ok, msg = self.controller.db.desactivar_precio_producto(fila["id_precio"])
+        if ok:
+            self.cargar_datos()
+            messagebox.showinfo("Precio desactivado", msg)
+        else:
+            messagebox.showerror("Error", msg)
 
     def _abrir_actualizar_precio(self):
         sel = self.tabla.selection()
@@ -592,6 +870,12 @@ class ProductosView(ctk.CTkFrame):
             self._filas_cache[iid] = f
             precio_txt = f"${float(f['precio_producto']):,.2f}" if f["precio_producto"] is not None else "Sin precio"
             fin_txt = "Fecha actual (Vigente)" if f["fecha_fin"] is None and f["id_precio"] else formatear_fecha(f["fecha_fin"])
+            if not f["id_precio"]:
+                estado_txt = "Sin precio"
+            elif f.get("activo") == 1:
+                estado_txt = "Activo"
+            else:
+                estado_txt = "Inactivo"
 
             self.tabla.insert(
                 "",
@@ -604,6 +888,7 @@ class ProductosView(ctk.CTkFrame):
                     precio_txt,
                     formatear_fecha(f["fecha_inicio"]),
                     fin_txt,
+                    estado_txt,
                     f["nombre_adm"] or "Sistema"
                 )
             )

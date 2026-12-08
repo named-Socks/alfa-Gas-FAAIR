@@ -1080,6 +1080,8 @@ class BaseDatosLocal:
             FROM precio_producto pp
             JOIN producto pr ON pr.id_producto = pp.id_producto
             WHERE pr.tipo_producto = 'GAS_ESTACIONARIO'
+              AND pr.activo_producto = 1
+              AND pp.activo = 1
               AND pp.fecha_inicio <= CURDATE()
               AND (pp.fecha_fin IS NULL OR pp.fecha_fin >= CURDATE())
             ORDER BY pp.fecha_inicio DESC, pp.id_precio DESC
@@ -1087,6 +1089,16 @@ class BaseDatosLocal:
         """
         resultado = self.consultar(query)
         return resultado[0]["precio_producto"] if resultado else None
+
+    def _obtener_id_admin(self, cursor, nombre_admin):
+        if not nombre_admin:
+            return None
+        cursor.execute(
+            "SELECT id_adm FROM administrador WHERE nombre_adm = %s OR nombre_usuario_adm = %s LIMIT 1",
+            (nombre_admin, nombre_admin)
+        )
+        adm = cursor.fetchone()
+        return adm["id_adm"] if adm else None
 
     def actualizar_precio_gas(self, nuevo_precio, nombre_admin=None):
         """Actualiza el precio vigente de Gas LP Estacionario."""
@@ -1103,29 +1115,28 @@ class BaseDatosLocal:
             if not prod:
                 return False, "No se encontró el producto de Gas LP Estacionario en la base de datos."
             id_producto = prod["id_producto"]
-
-            id_adm = None
-            if nombre_admin:
-                cursor.execute(
-                    "SELECT id_adm FROM administrador WHERE nombre_adm = %s OR nombre_usuario_adm = %s LIMIT 1",
-                    (nombre_admin, nombre_admin)
-                )
-                adm = cursor.fetchone()
-                if adm:
-                    id_adm = adm["id_adm"]
+            id_adm = self._obtener_id_admin(cursor, nombre_admin)
 
             cursor.execute(
                 """
                 UPDATE precio_producto
-                SET fecha_fin = DATE_SUB(CURDATE(), INTERVAL 1 DAY)
-                WHERE id_producto = %s AND fecha_fin IS NULL
+                SET activo = 0,
+                    fecha_fin = CASE
+                        WHEN fecha_fin IS NULL AND fecha_inicio < CURDATE()
+                            THEN DATE_SUB(CURDATE(), INTERVAL 1 DAY)
+                        ELSE fecha_fin
+                    END
+                WHERE id_producto = %s
+                  AND activo = 1
+                  AND COALESCE(fecha_fin, '9999-12-31') >= CURDATE()
+                  AND fecha_inicio <= '9999-12-31'
                 """,
                 (id_producto,)
             )
             cursor.execute(
                 """
-                INSERT INTO precio_producto (id_producto, precio_producto, fecha_inicio, fecha_fin, id_adm)
-                VALUES (%s, %s, CURDATE(), NULL, %s)
+                INSERT INTO precio_producto (id_producto, precio_producto, fecha_inicio, fecha_fin, activo, id_adm)
+                VALUES (%s, %s, CURDATE(), NULL, 1, %s)
                 """,
                 (id_producto, nuevo_precio, id_adm)
             )
@@ -1142,7 +1153,7 @@ class BaseDatosLocal:
     def obtener_productos_y_precios(self, solo_vigentes=True):
         """Consulta el catálogo de productos y su historial de precios."""
         where_extra = (
-            "WHERE pp.id_precio IS NULL OR pp.fecha_fin IS NULL OR pp.fecha_fin >= CURDATE()"
+            "WHERE pr.activo_producto = 1 AND (pp.id_precio IS NULL OR pp.activo = 1)"
             if solo_vigentes else ""
         )
         query = f"""
@@ -1157,57 +1168,158 @@ class BaseDatosLocal:
                 pp.precio_producto,
                 pp.fecha_inicio,
                 pp.fecha_fin,
+                pp.activo,
                 adm.nombre_adm
             FROM producto pr
             LEFT JOIN precio_producto pp ON pp.id_producto = pr.id_producto
             LEFT JOIN administrador adm ON adm.id_adm = pp.id_adm
             {where_extra}
-            ORDER BY pr.id_producto ASC, pp.fecha_inicio DESC, pp.id_precio DESC
+            ORDER BY pr.id_producto ASC, pp.activo DESC, pp.fecha_inicio ASC, pp.id_precio DESC
         """
         return self.consultar(query)
 
     def registrar_precio_producto(self, id_producto, nuevo_precio, nombre_admin=None, fecha_inicio=None, fecha_fin=None):
-        """Cierra el precio vigente de cualquier producto y registra el nuevo con fechas."""
+        """Desactiva los precios activos que se traslapen con el rango y registra el nuevo precio activo."""
+        f_inicio = fecha_inicio or date.today().strftime("%Y-%m-%d")
+        f_fin = fecha_fin if fecha_fin else None
+        if f_fin and f_fin < f_inicio:
+            return False, "La fecha de fin no puede ser menor que la fecha de inicio."
+
         conexion = self.conectar()
         if not conexion:
             return False, "No se pudo conectar a la base de datos."
 
         cursor = conexion.cursor(dictionary=True)
         try:
-            id_adm = None
-            if nombre_admin:
-                cursor.execute(
-                    "SELECT id_adm FROM administrador WHERE nombre_adm = %s OR nombre_usuario_adm = %s LIMIT 1",
-                    (nombre_admin, nombre_admin)
-                )
-                adm = cursor.fetchone()
-                if adm:
-                    id_adm = adm["id_adm"]
+            id_adm = self._obtener_id_admin(cursor, nombre_admin)
+            f_fin_cmp = f_fin or "9999-12-31"
 
-            f_inicio = fecha_inicio or date.today().strftime("%Y-%m-%d")
-            f_fin = fecha_fin if fecha_fin else None
-
+            # Marcar como inactivos los precios activos cuyo rango se entrelaza con el nuevo rango
             cursor.execute(
                 """
                 UPDATE precio_producto
-                SET fecha_fin = GREATEST(fecha_inicio, DATE_SUB(%s, INTERVAL 1 DAY))
+                SET activo = 0,
+                    fecha_fin = CASE
+                        WHEN fecha_fin IS NULL AND fecha_inicio < %s
+                            THEN DATE_SUB(%s, INTERVAL 1 DAY)
+                        ELSE fecha_fin
+                    END
                 WHERE id_producto = %s
-                  AND (fecha_fin IS NULL OR fecha_fin >= %s)
+                  AND activo = 1
+                  AND fecha_inicio <= %s
+                  AND COALESCE(fecha_fin, '9999-12-31') >= %s
                 """,
-                (f_inicio, id_producto, f_inicio)
+                (f_inicio, f_inicio, id_producto, f_fin_cmp, f_inicio)
             )
+            desactivados = cursor.rowcount
+
             cursor.execute(
                 """
-                INSERT INTO precio_producto (id_producto, precio_producto, fecha_inicio, fecha_fin, id_adm)
-                VALUES (%s, %s, %s, %s, %s)
+                INSERT INTO precio_producto (id_producto, precio_producto, fecha_inicio, fecha_fin, activo, id_adm)
+                VALUES (%s, %s, %s, %s, 1, %s)
                 """,
                 (id_producto, nuevo_precio, f_inicio, f_fin, id_adm)
             )
             conexion.commit()
-            return True, f"Precio actualizado a ${nuevo_precio:,.2f}."
+            extra = f" ({desactivados} precio(s) anterior(es) marcado(s) como inactivo(s))" if desactivados else ""
+            return True, f"Precio actualizado a ${nuevo_precio:,.2f}{extra}."
         except Error as e:
             conexion.rollback()
             return False, f"Error al actualizar precio: {e}"
+        finally:
+            cursor.close()
+            conexion.close()
+
+    def desactivar_precio_producto(self, id_precio):
+        """Marca un registro de precio como inactivo (activo = 0)."""
+        conexion = self.conectar()
+        if not conexion:
+            return False, "No se pudo conectar a la base de datos."
+
+        cursor = conexion.cursor()
+        try:
+            cursor.execute(
+                "UPDATE precio_producto SET activo = 0 WHERE id_precio = %s AND activo = 1",
+                (id_precio,)
+            )
+            conexion.commit()
+            if cursor.rowcount == 0:
+                return False, "El precio ya estaba inactivo o no existe."
+            return True, "El precio se marcó como inactivo."
+        except Error as e:
+            conexion.rollback()
+            return False, f"Error al desactivar precio: {e}"
+        finally:
+            cursor.close()
+            conexion.close()
+
+    def crear_producto(
+        self,
+        codigo_producto,
+        nombre_producto,
+        tipo_producto,
+        capacidad_kg=None,
+        precio_inicial=None,
+        fecha_inicio=None,
+        fecha_fin=None,
+        nombre_admin=None
+    ):
+        """Da de alta un nuevo producto y opcionalmente registra su precio inicial activo."""
+        codigo = (codigo_producto or "").strip().upper()
+        nombre = (nombre_producto or "").strip()
+        if not codigo or len(codigo) > 8:
+            return False, "El código del producto es obligatorio (máximo 8 caracteres)."
+        if not nombre or len(nombre) > 50:
+            return False, "El nombre del producto es obligatorio (máximo 50 caracteres)."
+        if tipo_producto not in ("GAS_ESTACIONARIO", "CILINDRO_PORTATIL"):
+            return False, "Tipo de producto inválido."
+        if tipo_producto == "CILINDRO_PORTATIL" and (capacidad_kg is None or float(capacidad_kg) <= 0):
+            return False, "Para cilindros portátiles debes indicar la capacidad en kg mayor a 0."
+        if tipo_producto == "GAS_ESTACIONARIO":
+            capacidad_kg = None
+
+        f_inicio = fecha_inicio or date.today().strftime("%Y-%m-%d")
+        f_fin = fecha_fin if fecha_fin else None
+        if precio_inicial is not None and f_fin and f_fin < f_inicio:
+            return False, "La fecha de fin no puede ser menor que la fecha de inicio."
+
+        conexion = self.conectar()
+        if not conexion:
+            return False, "No se pudo conectar a la base de datos."
+
+        cursor = conexion.cursor(dictionary=True)
+        try:
+            cursor.execute(
+                "SELECT id_producto FROM producto WHERE UPPER(codigo_producto) = %s LIMIT 1",
+                (codigo,)
+            )
+            if cursor.fetchone():
+                return False, f"Ya existe un producto registrado con el código '{codigo}'."
+
+            cursor.execute(
+                """
+                INSERT INTO producto (codigo_producto, nombre_producto, tipo_producto, capacidad_kg, activo_producto)
+                VALUES (%s, %s, %s, %s, 1)
+                """,
+                (codigo, nombre, tipo_producto, capacidad_kg)
+            )
+            id_producto = cursor.lastrowid
+
+            if precio_inicial is not None:
+                id_adm = self._obtener_id_admin(cursor, nombre_admin)
+                cursor.execute(
+                    """
+                    INSERT INTO precio_producto (id_producto, precio_producto, fecha_inicio, fecha_fin, activo, id_adm)
+                    VALUES (%s, %s, %s, %s, 1, %s)
+                    """,
+                    (id_producto, precio_inicial, f_inicio, f_fin, id_adm)
+                )
+
+            conexion.commit()
+            return True, f"Producto '{nombre}' ({codigo}) registrado correctamente."
+        except Error as e:
+            conexion.rollback()
+            return False, f"Error al registrar producto: {e}"
         finally:
             cursor.close()
             conexion.close()

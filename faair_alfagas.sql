@@ -449,6 +449,7 @@ CREATE TABLE `precio_producto` (
   `precio_producto` decimal(8,2) NOT NULL,
   `fecha_inicio` date NOT NULL,
   `fecha_fin` date DEFAULT NULL COMMENT 'NULL = precio vigente',
+  `activo` tinyint(1) NOT NULL DEFAULT 1 COMMENT '1 = activo en línea de tiempo, 0 = inactivo',
   `id_adm` int(11) DEFAULT NULL,
   `fecha_creacion_productos` datetime NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -457,17 +458,64 @@ CREATE TABLE `precio_producto` (
 -- Volcado de datos para la tabla `precio_producto`
 --
 
-INSERT INTO `precio_producto` (`id_precio`, `id_producto`, `precio_producto`, `fecha_inicio`, `fecha_fin`, `id_adm`, `fecha_creacion_productos`) VALUES
-(1, 1, 10.50, '2026-11-18', '2026-11-21', 1, '2026-11-18 21:19:22'),
-(2, 1, 11.67, '2026-11-22', '2026-11-23', 1, '2026-11-22 14:09:42'),
-(3, 1, 22.50, '2026-11-24', '2026-11-24', NULL, '2026-11-24 08:25:59'),
-(4, 1, 11.67, '2026-11-25', '2026-11-26', NULL, '2026-11-25 13:49:53'),
-(5, 1, 0.01, '2026-11-27', '2026-11-29', NULL, '2026-11-27 11:00:47'),
-(6, 2, 215.00, '2026-11-28', NULL, 1, '2026-11-28 20:44:15'),
-(7, 3, 430.00, '2026-11-28', NULL, 1, '2026-11-28 20:44:15'),
-(8, 4, 645.00, '2026-11-28', NULL, 1, '2026-11-28 20:44:15'),
-(9, 5, 965.00, '2026-11-28', NULL, 1, '2026-11-28 20:44:15'),
-(10, 1, 11.67, '2026-11-30', NULL, 1, '2026-11-30 19:45:25');
+INSERT INTO `precio_producto` (`id_precio`, `id_producto`, `precio_producto`, `fecha_inicio`, `fecha_fin`, `activo`, `id_adm`, `fecha_creacion_productos`) VALUES
+(1, 1, 10.50, '2026-11-18', '2026-11-21', 0, 1, '2026-11-18 21:19:22'),
+(2, 1, 11.67, '2026-11-22', '2026-11-23', 0, 1, '2026-11-22 14:09:42'),
+(3, 1, 22.50, '2026-11-24', '2026-11-24', 0, NULL, '2026-11-24 08:25:59'),
+(4, 1, 11.67, '2026-11-25', '2026-11-26', 0, NULL, '2026-11-25 13:49:53'),
+(5, 1, 0.01, '2026-11-27', '2026-11-29', 0, NULL, '2026-11-27 11:00:47'),
+(6, 2, 215.00, '2026-11-28', NULL, 1, 1, '2026-11-28 20:44:15'),
+(7, 3, 430.00, '2026-11-28', NULL, 1, 1, '2026-11-28 20:44:15'),
+(8, 4, 645.00, '2026-11-28', NULL, 1, 1, '2026-11-28 20:44:15'),
+(9, 5, 965.00, '2026-11-28', NULL, 1, 1, '2026-11-28 20:44:15'),
+(10, 1, 11.67, '2026-11-30', NULL, 1, 1, '2026-11-30 19:45:25');
+
+--
+-- Disparadores `precio_producto`
+--
+DELIMITER $$
+CREATE TRIGGER `trg_precio_producto_bi` BEFORE INSERT ON `precio_producto` FOR EACH ROW BEGIN
+  IF NEW.fecha_fin IS NOT NULL AND NEW.fecha_fin < NEW.fecha_inicio THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'La fecha de fin no puede ser menor que la fecha de inicio.';
+  END IF;
+
+  IF NEW.activo = 1 AND EXISTS (
+    SELECT 1
+    FROM precio_producto pp
+    WHERE pp.id_producto = NEW.id_producto
+      AND pp.activo = 1
+      AND pp.fecha_inicio <= COALESCE(NEW.fecha_fin, '9999-12-31')
+      AND COALESCE(pp.fecha_fin, '9999-12-31') >= NEW.fecha_inicio
+  ) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'El rango de fechas se entrelaza con otro precio activo para este producto.';
+  END IF;
+END
+$$
+DELIMITER ;
+DELIMITER $$
+CREATE TRIGGER `trg_precio_producto_bu` BEFORE UPDATE ON `precio_producto` FOR EACH ROW BEGIN
+  IF NEW.fecha_fin IS NOT NULL AND NEW.fecha_fin < NEW.fecha_inicio THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'La fecha de fin no puede ser menor que la fecha de inicio.';
+  END IF;
+
+  IF NEW.activo = 1 AND EXISTS (
+    SELECT 1
+    FROM precio_producto pp
+    WHERE pp.id_producto = NEW.id_producto
+      AND pp.activo = 1
+      AND pp.id_precio <> OLD.id_precio
+      AND pp.fecha_inicio <= COALESCE(NEW.fecha_fin, '9999-12-31')
+      AND COALESCE(pp.fecha_fin, '9999-12-31') >= NEW.fecha_inicio
+  ) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'El rango de fechas se entrelaza con otro precio activo para este producto.';
+  END IF;
+END
+$$
+DELIMITER ;
 
 -- --------------------------------------------------------
 
@@ -758,7 +806,7 @@ CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW 
 --
 DROP TABLE IF EXISTS `vw_productos_precios`;
 
-CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `vw_productos_precios`  AS SELECT `pr`.`id_producto` AS `id_producto`, `pr`.`codigo_producto` AS `codigo_producto`, `pr`.`nombre_producto` AS `nombre_producto`, `pr`.`tipo_producto` AS `tipo_producto`, `pr`.`capacidad_kg` AS `capacidad_kg`, `pr`.`activo_producto` AS `activo_producto`, `pp`.`id_precio` AS `id_precio`, `pp`.`precio_producto` AS `precio_producto`, `pp`.`fecha_inicio` AS `fecha_inicio`, `pp`.`fecha_fin` AS `fecha_fin`, CASE WHEN `pp`.`fecha_fin` is null AND `pp`.`precio_producto` is not null THEN 1 ELSE 0 END AS `es_vigente`, `adm`.`id_adm` AS `id_adm`, `adm`.`nombre_adm` AS `nombre_adm` FROM ((`producto` `pr` left join `precio_producto` `pp` on(`pp`.`id_producto` = `pr`.`id_producto`)) left join `administrador` `adm` on(`adm`.`id_adm` = `pp`.`id_adm`)) ;
+CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `vw_productos_precios`  AS SELECT `pr`.`id_producto` AS `id_producto`, `pr`.`codigo_producto` AS `codigo_producto`, `pr`.`nombre_producto` AS `nombre_producto`, `pr`.`tipo_producto` AS `tipo_producto`, `pr`.`capacidad_kg` AS `capacidad_kg`, `pr`.`activo_producto` AS `activo_producto`, `pp`.`id_precio` AS `id_precio`, `pp`.`precio_producto` AS `precio_producto`, `pp`.`fecha_inicio` AS `fecha_inicio`, `pp`.`fecha_fin` AS `fecha_fin`, `pp`.`activo` AS `activo`, CASE WHEN `pp`.`activo` = 1 AND `pp`.`precio_producto` is not null AND `pp`.`fecha_inicio` <= curdate() AND (`pp`.`fecha_fin` is null OR `pp`.`fecha_fin` >= curdate()) THEN 1 ELSE 0 END AS `es_vigente`, `adm`.`id_adm` AS `id_adm`, `adm`.`nombre_adm` AS `nombre_adm` FROM ((`producto` `pr` left join `precio_producto` `pp` on(`pp`.`id_producto` = `pr`.`id_producto`)) left join `administrador` `adm` on(`adm`.`id_adm` = `pp`.`id_adm`)) ;
 
 -- --------------------------------------------------------
 
@@ -862,7 +910,8 @@ ALTER TABLE `precio_producto`
   ADD PRIMARY KEY (`id_precio`),
   ADD KEY `fk_precio_producto` (`id_producto`),
   ADD KEY `fk_precio_adm` (`id_adm`),
-  ADD KEY `idx_precio_producto_vigencia` (`id_producto`,`fecha_fin`,`fecha_inicio`);
+  ADD KEY `idx_precio_producto_vigencia` (`id_producto`,`fecha_fin`,`fecha_inicio`),
+  ADD KEY `idx_precio_producto_activo` (`id_producto`,`activo`,`fecha_inicio`,`fecha_fin`);
 
 --
 -- Indices de la tabla `prediccion`

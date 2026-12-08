@@ -49,7 +49,10 @@ class BotWhatsAppAlfaGas:
                    pr.tipo_producto, pp.id_precio, pp.precio_producto
             FROM producto pr
             JOIN precio_producto pp
-                ON pp.id_producto = pr.id_producto AND pp.fecha_fin IS NULL
+                ON pp.id_producto = pr.id_producto
+               AND pp.activo = 1
+               AND pp.fecha_inicio <= CURDATE()
+               AND (pp.fecha_fin IS NULL OR pp.fecha_fin >= CURDATE())
             WHERE pr.activo_producto = 1
             ORDER BY pr.id_producto ASC
             """
