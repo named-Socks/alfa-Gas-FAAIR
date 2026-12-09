@@ -37,6 +37,7 @@ class AlfaGasApp(ctk.CTk):
         self.geometry("1280x820")
         self.minsize(1100, 720)
         self.configure(fg_color="#E9ECEF")
+        self.after(0, lambda: self.state("zoomed"))
 
         # Variables de sesión y BD
         self.db = BaseDatosLocal()
