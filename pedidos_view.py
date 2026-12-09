@@ -4,6 +4,7 @@ import customtkinter as ctk
 from tkinter import ttk, messagebox
 from PIL import Image
 from database import armar_direccion, ComboBuscable, TooltipTabla, centrar_modal
+from whatsapp_service import WhatsAppService
 
 
 class ModalNuevoPedido(ctk.CTkToplevel):
@@ -12,6 +13,7 @@ class ModalNuevoPedido(ctk.CTkToplevel):
     def __init__(self, parent, db, id_sucursal, al_guardar):
         super().__init__(parent)
         self.db = db
+        self.wa = WhatsAppService()
         self.id_sucursal = id_sucursal
         self.al_guardar = al_guardar
 
@@ -382,11 +384,40 @@ class ModalNuevoPedido(ctk.CTkToplevel):
             )
 
             conexion.commit()
+
+            aviso_wa = ""
+            tel_cli = cli.get("telefono_whatsapp_cliente")
+            if tel_cli:
+                total = round(cantidad * precio_unit, 2)
+                unidad = "L" if prod["tipo_producto"] == "GAS_ESTACIONARIO" else "pza(s)"
+                texto_wa = (
+                    f"🔥 *Alfa Gas — Pedido registrado*\n\n"
+                    f"¡Hola, *{cli['nombre_cliente']}*! Tu pedido ha sido registrado en sistema.\n"
+                    f"• *Folio:* `{folio}`\n"
+                    f"• *Producto:* {prod['nombre_producto']} ({cantidad:g} {unidad})\n"
+                    f"• *Total:* *${total:,.2f}*\n"
+                    f"• *Estatus:* {estado}"
+                )
+                ok_wa, msg_wa, _ = self.wa.enviar_texto(tel_cli, texto_wa)
+                self.db.ejecutar(
+                    """
+                    INSERT INTO notificacion (
+                        id_cliente, id_pedido, tipo_notificacion, estado_envio, resultado_notificacion
+                    )
+                    VALUES (%s, %s, 'CONFIRMACION_PEDIDO', %s, 'SIN_RESPUESTA')
+                    """,
+                    (cli["id_cliente"], id_pedido, "ENVIADO" if ok_wa else "FALLIDO")
+                )
+                aviso_wa = (
+                    "\n\n📲 Confirmación enviada por WhatsApp."
+                    if ok_wa else f"\n\n⚠️ No se pudo enviar WhatsApp: {msg_wa}"
+                )
+
             self.destroy()
             self.al_guardar()
             messagebox.showinfo(
                 "Pedido registrado",
-                f"El pedido {folio} para {cli['nombre_cliente']} se registró correctamente."
+                f"El pedido {folio} para {cli['nombre_cliente']} se registró correctamente.{aviso_wa}"
             )
         except Exception as e:
             conexion.rollback()
@@ -400,6 +431,7 @@ class PedidosView(ctk.CTkFrame):
     def __init__(self, parent, controller):
         super().__init__(parent, fg_color="transparent")
         self.controller = controller
+        self.wa = WhatsAppService()
         self.pedidos_map = {}
         self._modal_nuevo = None
 
@@ -737,7 +769,46 @@ class PedidosView(ctk.CTkFrame):
 
         self.controller.db.ejecutar(sql, (nuevo_estado, id_pedido))
         self.cargar_datos()
-        messagebox.showinfo("Actualizado", f"El pedido cambió a estatus: {nuevo_estado}")
+
+        aviso_wa = ""
+        datos_ped = self.controller.db.consultar(
+            """
+            SELECT p.folio, c.id_cliente, c.nombre_cliente, c.telefono_whatsapp_cliente
+            FROM pedido p
+            JOIN cliente c ON c.id_cliente = p.id_cliente
+            WHERE p.id_pedido = %s
+            LIMIT 1
+            """,
+            (id_pedido,)
+        )
+        if datos_ped and datos_ped[0].get("telefono_whatsapp_cliente"):
+            d = datos_ped[0]
+            mensajes_estado = {
+                "ENTREGADO": f"✅ ¡Hola, *{d['nombre_cliente']}*! Tu pedido *{d['folio']}* de *Alfa Gas* fue marcado como *ENTREGADO*. ¡Gracias por tu preferencia! 🔥",
+                "CANCELADO": f"❌ Hola, *{d['nombre_cliente']}*. Te informamos que tu pedido *{d['folio']}* de *Alfa Gas* fue *CANCELADO*. Si deseas reagendarlo, escribe *1*.",
+                "FALLIDO": f"⚠️ Hola, *{d['nombre_cliente']}*. No pudimos completar la entrega de tu pedido *{d['folio']}*. Responde a este mensaje para reprogramar.",
+                "REGISTRADO": f"📋 Hola, *{d['nombre_cliente']}*. Tu pedido *{d['folio']}* de *Alfa Gas* se encuentra *REGISTRADO* y en programación de entrega."
+            }
+            texto_wa = mensajes_estado.get(
+                nuevo_estado,
+                f"📦 Hola, *{d['nombre_cliente']}*. Tu pedido *{d['folio']}* cambió a estatus: *{nuevo_estado}*."
+            )
+            ok_wa, msg_wa, _ = self.wa.enviar_texto(d["telefono_whatsapp_cliente"], texto_wa)
+            self.controller.db.ejecutar(
+                """
+                INSERT INTO notificacion (
+                    id_cliente, id_pedido, tipo_notificacion, estado_envio, resultado_notificacion
+                )
+                VALUES (%s, %s, 'CONFIRMACION_PEDIDO', %s, 'SIN_RESPUESTA')
+                """,
+                (d["id_cliente"], id_pedido, "ENVIADO" if ok_wa else "FALLIDO")
+            )
+            aviso_wa = (
+                "\n\n📲 Se notificó al cliente por WhatsApp."
+                if ok_wa else f"\n\n⚠️ No se pudo notificar por WhatsApp: {msg_wa}"
+            )
+
+        messagebox.showinfo("Actualizado", f"El pedido cambió a estatus: {nuevo_estado}{aviso_wa}")
 
     def tkraise(self, *args, **kwargs):
         super().tkraise(*args, **kwargs)

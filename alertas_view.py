@@ -1,15 +1,17 @@
 import os
 from datetime import date
 import customtkinter as ctk
-from tkinter import ttk
+from tkinter import ttk, messagebox
 from PIL import Image
 from database import formatear_fecha, armar_direccion, ComboBuscable, TooltipTabla
+from whatsapp_service import WhatsAppService
 
 
 class AlertasView(ctk.CTkFrame):
     def __init__(self, parent, controller):
         super().__init__(parent, fg_color="transparent")
         self.controller = controller
+        self.wa = WhatsAppService()
         self._predicciones_cache = {}
 
         header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=88)
@@ -147,6 +149,49 @@ class AlertasView(ctk.CTkFrame):
         )
         self.entry_buscar.pack(side="right", padx=(10, 16), pady=12)
         self.entry_buscar.bind("<KeyRelease>", lambda _: self.cargar_datos())
+
+        # Barra de acciones WhatsApp
+        accion_bar = ctk.CTkFrame(
+            main_frame,
+            fg_color="#F8F9FA",
+            border_width=1,
+            border_color="#D5DBDB",
+            corner_radius=12
+        )
+        accion_bar.pack(fill="x", padx=20, pady=(0, 10))
+
+        ctk.CTkLabel(
+            accion_bar,
+            text="Acciones de aviso:",
+            font=("Arial", 16, "bold"),
+            text_color="#1E293B"
+        ).pack(side="left", padx=(16, 12), pady=10)
+
+        ctk.CTkButton(
+            accion_bar,
+            text="📲 Enviar recordatorio WhatsApp",
+            fg_color="#214328",
+            hover_color="#18321E",
+            text_color="#FFFFFF",
+            font=("Arial", 15, "bold"),
+            height=42,
+            corner_radius=10,
+            command=self.enviar_recordatorio_whatsapp
+        ).pack(side="left", padx=(0, 10), pady=10)
+
+        ctk.CTkButton(
+            accion_bar,
+            text="📨 Enviar plantilla (fuera de 24 h)",
+            fg_color="#FFFFFF",
+            hover_color="#E9ECEF",
+            text_color="#214328",
+            border_width=2,
+            border_color="#214328",
+            font=("Arial", 15, "bold"),
+            height=42,
+            corner_radius=10,
+            command=self.enviar_plantilla_whatsapp
+        ).pack(side="left", padx=(0, 12), pady=10)
 
         # Tabla
         tabla_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
@@ -288,6 +333,98 @@ class AlertasView(ctk.CTkFrame):
                     estado_aviso,
                 ),
             )
+
+    def _registrar_notificacion_recordatorio(self, pred, enviado_ok):
+        prev = self.controller.db.consultar(
+            """
+            SELECT id_notificacion, id_notificacion_origen, numero_intento
+            FROM notificacion
+            WHERE id_prediccion = %s
+            ORDER BY id_notificacion DESC
+            LIMIT 1
+            """,
+            (pred["id_prediccion"],)
+        )
+        if prev:
+            id_origen = prev[0]["id_notificacion_origen"] or prev[0]["id_notificacion"]
+            num_intento = int(prev[0]["numero_intento"] or 1) + 1
+        else:
+            id_origen = None
+            num_intento = 1
+
+        estado_envio = "ENVIADO" if enviado_ok else "FALLIDO"
+        self.controller.db.ejecutar(
+            """
+            INSERT INTO notificacion (
+                id_cliente, id_prediccion, tipo_notificacion,
+                id_notificacion_origen, numero_intento,
+                estado_envio, resultado_notificacion
+            )
+            VALUES (%s, %s, 'RECORDATORIO', %s, %s, %s, 'SIN_RESPUESTA')
+            """,
+            (pred["id_cliente"], pred["id_prediccion"], id_origen, num_intento, estado_envio)
+        )
+
+    def _obtener_prediccion_seleccionada(self):
+        seleccion = self.tabla.selection()
+        if not seleccion:
+            messagebox.showwarning("Sin selección", "Primero selecciona una alerta en la tabla.")
+            return None
+        return self._predicciones_cache.get(seleccion[0])
+
+    def enviar_recordatorio_whatsapp(self):
+        pred = self._obtener_prediccion_seleccionada()
+        if not pred:
+            return
+
+        nombre = pred["nombre_cliente"]
+        telefono = pred["telefono_whatsapp_cliente"]
+        fecha_txt = formatear_fecha(pred["fecha_estimada_agotamiento"])
+        cant_txt = f"{float(pred['cantidad_estimada']):.0f} L" if pred.get("cantidad_estimada") else "tu recarga"
+
+        if not messagebox.askyesno(
+            "Confirmar envío",
+            f"¿Enviar recordatorio por WhatsApp a {nombre} ({telefono})?"
+        ):
+            return
+
+        mensaje = (
+            f"¡Hola, *{nombre}*! 👋 Te saludamos de *Alfa Gas* 🔥\n\n"
+            f"Según tu consumo habitual, estimamos que tu gas podría agotarse alrededor del *{fecha_txt}* "
+            f"(recarga sugerida: *{cant_txt}*).\n\n"
+            "¿Deseas programar tu pedido hoy? Responde *1* para hacer tu pedido por aquí mismo."
+        )
+
+        ok, msg, _ = self.wa.enviar_texto(telefono, mensaje)
+        self._registrar_notificacion_recordatorio(pred, ok)
+        self.cargar_datos()
+
+        if ok:
+            messagebox.showinfo("Recordatorio enviado", f"Se envió el recordatorio por WhatsApp a {nombre} ({telefono}).")
+        else:
+            messagebox.showerror("Error al enviar WhatsApp", msg)
+
+    def enviar_plantilla_whatsapp(self):
+        pred = self._obtener_prediccion_seleccionada()
+        if not pred:
+            return
+
+        nombre = pred["nombre_cliente"]
+        telefono = pred["telefono_whatsapp_cliente"]
+        if not messagebox.askyesno(
+            "Confirmar envío de plantilla",
+            f"Se enviará la plantilla 'hello_world' a {nombre} ({telefono}) para abrir conversación.\n¿Continuar?"
+        ):
+            return
+
+        ok, msg, _ = self.wa.enviar_plantilla(telefono, nombre_plantilla="hello_world", idioma="en_US")
+        self._registrar_notificacion_recordatorio(pred, ok)
+        self.cargar_datos()
+
+        if ok:
+            messagebox.showinfo("Plantilla enviada", f"Se envió la plantilla por WhatsApp a {nombre} ({telefono}).")
+        else:
+            messagebox.showerror("Error al enviar plantilla", msg)
 
     def tkraise(self, *args, **kwargs):
         super().tkraise(*args, **kwargs)

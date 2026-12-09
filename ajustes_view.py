@@ -395,8 +395,9 @@ class ModalConfigWhatsApp(ctk.CTkToplevel):
         self.entry_num_visible = self._crear_input(body, "Número de empresa / prueba", cfg.get("numero_visible", ""))
         self.entry_phone_id = self._crear_input(body, "Phone Number ID (Meta)", cfg.get("phone_number_id", ""))
         self.entry_token = self._crear_input(body, "Token de acceso (Meta)", cfg.get("access_token", ""))
+        self.entry_api_version = self._crear_input(body, "Versión Graph API (ej. v22.0)", cfg.get("api_version", "v25.0"))
         self.entry_verify = self._crear_input(body, "Token de verificación Webhook", cfg.get("verify_token", "alfagas_verify_2026"))
-        self.entry_prueba = self._crear_input(body, "Enviar mensaje de prueba a (10 dígitos)", "4491516705")
+        self.entry_prueba = self._crear_input(body, "Enviar mensaje de prueba a (10 dígitos)", cfg.get("telefono_prueba", ""))
 
         self.after(60, self._centrar)
 
@@ -425,7 +426,9 @@ class ModalConfigWhatsApp(ctk.CTkToplevel):
         nueva["numero_visible"] = self.entry_num_visible.get().strip()
         nueva["phone_number_id"] = self.entry_phone_id.get().strip()
         nueva["access_token"] = self.entry_token.get().strip()
+        nueva["api_version"] = self.entry_api_version.get().strip() or "v25.0"
         nueva["verify_token"] = self.entry_verify.get().strip() or "alfagas_verify_2026"
+        nueva["telefono_prueba"] = self.entry_prueba.get().strip()
         self.wa.guardar_config(nueva)
 
     def probar_envio(self):
@@ -687,9 +690,18 @@ class AjustesView(ctk.CTkFrame):
         )
 
     def _prueba_rapida_wa(self):
-        ok, msg, _ = self.wa.enviar_texto("4491516705", "🔥 Prueba rápida desde Ajustes de Alfa Gas.")
+        self.wa.recargar_config()
+        destino = self.wa.config.get("telefono_prueba", "").strip()
+        if not destino:
+            messagebox.showwarning(
+                "Falta número de prueba",
+                "Configura primero el número de prueba en 'Configurar WhatsApp'."
+            )
+            self._abrir_config_wa()
+            return
+        ok, msg, _ = self.wa.enviar_texto(destino, "🔥 Prueba rápida desde Ajustes de Alfa Gas.")
         if ok:
-            messagebox.showinfo("WhatsApp enviado", "Mensaje de prueba enviado al 4491516705.")
+            messagebox.showinfo("WhatsApp enviado", f"Mensaje de prueba enviado al {destino}.")
         else:
             messagebox.showerror("Error al enviar", msg)
 

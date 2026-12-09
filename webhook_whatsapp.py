@@ -462,18 +462,58 @@ def crear_servidor_flask():
                 for change in entry.get("changes", []):
                     value = change.get("value", {})
                     for st in value.get("statuses", []):
+                        estado_raw = (st.get("status") or "").lower()
+                        destinatario = st.get("recipient_id", "")
                         print(
-                            f"[Webhook] estado={st.get('status')} "
-                            f"para={st.get('recipient_id')} errores={st.get('errors')}"
+                            f"[Webhook] estado={estado_raw} "
+                            f"para={destinatario} errores={st.get('errors')}"
                         )
+                        mapa_estados = {
+                            "sent": "ENVIADO",
+                            "delivered": "ENTREGADO",
+                            "read": "LEIDO",
+                            "failed": "FALLIDO"
+                        }
+                        estado_bd = mapa_estados.get(estado_raw)
+                        tel_10 = bot.wa.normalizar_10_digitos(destinatario)
+                        if estado_bd and tel_10:
+                            try:
+                                bot.db.ejecutar(
+                                    """
+                                    UPDATE notificacion n
+                                    JOIN (
+                                        SELECT n2.id_notificacion
+                                        FROM notificacion n2
+                                        JOIN cliente c ON c.id_cliente = n2.id_cliente
+                                        WHERE c.telefono_whatsapp_cliente = %s
+                                        ORDER BY n2.id_notificacion DESC
+                                        LIMIT 1
+                                    ) ult ON ult.id_notificacion = n.id_notificacion
+                                    SET n.estado_envio = %s
+                                    """,
+                                    (tel_10, estado_bd)
+                                )
+                            except Exception as e_st:
+                                print(f"[Webhook] Error actualizando estado de notificación: {e_st}")
                     for msg in value.get("messages", []):
-                        if msg.get("type") == "text":
-                            remitente = msg.get("from", "")
+                        remitente = msg.get("from", "")
+                        tipo_msg = msg.get("type")
+                        if tipo_msg == "text":
                             cuerpo = msg.get("text", {}).get("body", "")
                             print(f"[Webhook] mensaje de {remitente}: {cuerpo}")
                             threading.Thread(
                                 target=_procesar_seguro,
                                 args=(bot, remitente, cuerpo),
+                                daemon=True
+                            ).start()
+                        elif remitente:
+                            print(f"[Webhook] mensaje no texto ({tipo_msg}) de {remitente}")
+                            threading.Thread(
+                                target=bot.wa.enviar_texto,
+                                args=(
+                                    remitente,
+                                    "Por el momento solo puedo leer mensajes de texto 😊. Escribe *hola* para ver el menú principal."
+                                ),
                                 daemon=True
                             ).start()
         except Exception as e:

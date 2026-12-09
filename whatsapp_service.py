@@ -22,7 +22,8 @@ class WhatsAppService:
             "access_token": "",
             "verify_token": "alfagas_verify_2026",
             "api_version": "v25.0",
-            "puerto_webhook": 5000
+            "puerto_webhook": 5000,
+            "telefono_prueba": ""
         }
         if not os.path.exists(self.ruta_config):
             self.guardar_config(config_default)
@@ -72,8 +73,8 @@ class WhatsAppService:
             raise WhatsAppConfigError("Falta configurar el Token de acceso o el Phone Number ID.")
         return token, phone_id, version
 
-    def enviar_texto(self, telefono_destino, mensaje):
-        """Envía un mensaje de texto libre dentro de la ventana de 24 horas."""
+    def _enviar_payload(self, telefono_destino, payload):
+        """Valida configuración/destino y envía el payload a WhatsApp Cloud API."""
         try:
             token, phone_id, version = self.validar_configuracion()
             destino_meta = self.formatear_para_meta(telefono_destino)
@@ -86,21 +87,19 @@ class WhatsAppService:
             print(f"[WhatsApp] ERROR: número destino no válido: {telefono_destino!r}")
             return False, str(e), None
 
+        payload_final = dict(payload)
+        payload_final["messaging_product"] = "whatsapp"
+        payload_final["to"] = destino_meta
+
         url = f"https://graph.facebook.com/{version}/{phone_id}/messages"
         headers = {
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json"
         }
-        payload = {
-            "messaging_product": "whatsapp",
-            "to": destino_meta,
-            "type": "text",
-            "text": {"body": mensaje}
-        }
 
-        print(f"[WhatsApp] Enviando a {destino_meta} ...")
+        print(f"[WhatsApp] Enviando ({payload_final.get('type')}) a {destino_meta} ...")
         try:
-            resp = requests.post(url, headers=headers, json=payload, timeout=15)
+            resp = requests.post(url, headers=headers, json=payload_final, timeout=15)
             try:
                 data = resp.json()
             except ValueError:
@@ -118,10 +117,35 @@ class WhatsAppService:
             if err.get("code") == 190:
                 detalle = "El Token temporal de Meta expiró (dura 24 h). Genera uno nuevo en Meta y actualízalo en Ajustes."
             elif err.get("code") == 131047:
-                detalle = "Pasaron más de 24 h desde el último mensaje del cliente. Pídele que escriba primero al número de la empresa."
+                detalle = "Pasaron más de 24 h desde el último mensaje del cliente. Pídele que escriba primero o envía una plantilla aprobada."
             elif err.get("code") == 131030:
                 detalle = "El número no está en la lista de destinatarios permitidos de Meta (modo de prueba)."
+            elif err.get("code") == 132001:
+                detalle = "La plantilla de WhatsApp no existe o no está aprobada para ese idioma en Meta."
             return False, detalle, None
         except requests.RequestException as e:
             print(f"[WhatsApp] ERROR de conexión con Meta: {e}")
             return False, f"Error de conexión con Meta: {e}", None
+
+    def enviar_texto(self, telefono_destino, mensaje):
+        """Envía un mensaje de texto libre dentro de la ventana de 24 horas."""
+        payload = {
+            "type": "text",
+            "text": {"body": mensaje}
+        }
+        return self._enviar_payload(telefono_destino, payload)
+
+    def enviar_plantilla(self, telefono_destino, nombre_plantilla="hello_world", idioma="en_US", componentes=None):
+        """Envía una plantilla aprobada por Meta (sirve fuera de la ventana de 24 horas)."""
+        template_obj = {
+            "name": nombre_plantilla,
+            "language": {"code": idioma}
+        }
+        if componentes:
+            template_obj["components"] = componentes
+
+        payload = {
+            "type": "template",
+            "template": template_obj
+        }
+        return self._enviar_payload(telefono_destino, payload)
