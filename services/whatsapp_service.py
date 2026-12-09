@@ -55,13 +55,22 @@ class WhatsAppService:
 
     @staticmethod
     def formatear_para_meta(telefono):
-        """Convierte un número de 10 dígitos (ej. 4491516705) al formato requerido por Meta (5214491516705)."""
+        """Convierte un número mexicano de 10 dígitos (ej. 4492239955) al formato E.164 (524492239955)."""
         solo_digitos = re.sub(r"\D", "", str(telefono or ""))
         if len(solo_digitos) == 10:
-            return f"521{solo_digitos}"
-        if len(solo_digitos) == 12 and solo_digitos.startswith("52"):
-            return f"521{solo_digitos[2:]}"
+            return f"52{solo_digitos}"
+        if len(solo_digitos) == 13 and solo_digitos.startswith("521"):
+            return f"52{solo_digitos[3:]}"
         return solo_digitos
+
+    @staticmethod
+    def _alternar_formato_mexico(destino_meta):
+        """Devuelve el formato alterno de México (52 <-> 521) si aplica."""
+        if len(destino_meta) == 12 and destino_meta.startswith("52"):
+            return f"521{destino_meta[2:]}"
+        if len(destino_meta) == 13 and destino_meta.startswith("521"):
+            return f"52{destino_meta[3:]}"
+        return None
 
     def validar_configuracion(self):
         """Valida la configuración de Meta y lanza WhatsAppConfigError si falta algún dato."""
@@ -88,45 +97,58 @@ class WhatsAppService:
             print(f"[WhatsApp] ERROR: número destino no válido: {telefono_destino!r}")
             return False, str(e), None
 
-        payload_final = dict(payload)
-        payload_final["messaging_product"] = "whatsapp"
-        payload_final["to"] = destino_meta
-
         url = f"https://graph.facebook.com/{version}/{phone_id}/messages"
         headers = {
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json"
         }
 
-        print(f"[WhatsApp] Enviando ({payload_final.get('type')}) a {destino_meta} ...")
-        try:
-            resp = requests.post(url, headers=headers, json=payload_final, timeout=15)
+        destinos_intentar = [destino_meta]
+        alterno = self._alternar_formato_mexico(destino_meta)
+        if alterno:
+            destinos_intentar.append(alterno)
+
+        detalle = "No se pudo enviar el mensaje."
+        for idx, destino_actual in enumerate(destinos_intentar):
+            payload_final = dict(payload)
+            payload_final["messaging_product"] = "whatsapp"
+            payload_final["to"] = destino_actual
+
+            print(f"[WhatsApp] Enviando ({payload_final.get('type')}) a {destino_actual} ...")
             try:
-                data = resp.json()
-            except ValueError:
-                data = {"respuesta_cruda": resp.text}
+                resp = requests.post(url, headers=headers, json=payload_final, timeout=15)
+                try:
+                    data = resp.json()
+                except ValueError:
+                    data = {"respuesta_cruda": resp.text}
 
-            # Log del resultado real de Meta (sin imprimir el token)
-            print(f"[WhatsApp] to={destino_meta} status={resp.status_code} resp={data}")
+                # Log del resultado real de Meta (sin imprimir el token)
+                print(f"[WhatsApp] to={destino_actual} status={resp.status_code} resp={data}")
 
-            if resp.status_code in (200, 201):
-                msg_id = data.get("messages", [{}])[0].get("id")
-                return True, "Mensaje enviado correctamente.", msg_id
+                if resp.status_code in (200, 201):
+                    msg_id = data.get("messages", [{}])[0].get("id")
+                    return True, "Mensaje enviado correctamente.", msg_id
 
-            err = data.get("error", {}) if isinstance(data, dict) else {}
-            detalle = err.get("message", str(data))
-            if err.get("code") == 190:
-                detalle = "El Token temporal de Meta expiró (dura 24 h). Genera uno nuevo en Meta y actualízalo en Ajustes."
-            elif err.get("code") == 131047:
-                detalle = "Pasaron más de 24 h desde el último mensaje del cliente. Pídele que escriba primero o envía una plantilla aprobada."
-            elif err.get("code") == 131030:
-                detalle = "El número no está en la lista de destinatarios permitidos de Meta (modo de prueba)."
-            elif err.get("code") == 132001:
-                detalle = "La plantilla de WhatsApp no existe o no está aprobada para ese idioma en Meta."
-            return False, detalle, None
-        except requests.RequestException as e:
-            print(f"[WhatsApp] ERROR de conexión con Meta: {e}")
-            return False, f"Error de conexión con Meta: {e}", None
+                err = data.get("error", {}) if isinstance(data, dict) else {}
+                # Si Meta reporta 131030 y tenemos formato alterno de México (52 <-> 521), reintentar
+                if err.get("code") == 131030 and idx + 1 < len(destinos_intentar):
+                    continue
+
+                detalle = err.get("message", str(data))
+                if err.get("code") == 190:
+                    detalle = "El Token temporal de Meta expiró (dura 24 h). Genera uno nuevo en Meta y actualízalo en Ajustes."
+                elif err.get("code") == 131047:
+                    detalle = "Pasaron más de 24 h desde el último mensaje del cliente. Pídele que escriba primero o envía una plantilla aprobada."
+                elif err.get("code") == 131030:
+                    detalle = "El número no está en la lista de destinatarios permitidos de Meta (modo de prueba)."
+                elif err.get("code") == 132001:
+                    detalle = "La plantilla de WhatsApp no existe o no está aprobada para ese idioma en Meta."
+                return False, detalle, None
+            except requests.RequestException as e:
+                print(f"[WhatsApp] ERROR de conexión con Meta: {e}")
+                return False, f"Error de conexión con Meta: {e}", None
+
+        return False, detalle, None
 
     def enviar_texto(self, telefono_destino, mensaje):
         """Envía un mensaje de texto libre dentro de la ventana de 24 horas."""

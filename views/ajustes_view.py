@@ -466,9 +466,13 @@ class ModalConfigWhatsApp(ctk.CTkToplevel):
             messagebox.showwarning("Dato inválido", str(e))
             return
         self._aplicar_en_memoria()
-        ok, msg, _ = self.wa.enviar_texto(destino, "🔥 Prueba de conexión exitosa desde el sistema Alfa Gas.")
+        ok, msg, _ = self.wa.enviar_plantilla(destino, nombre_plantilla="hello_world", idioma="en_US")
         if ok:
-            messagebox.showinfo("WhatsApp enviado", f"Mensaje enviado correctamente al {destino}.")
+            messagebox.showinfo(
+                "WhatsApp enviado",
+                f"Plantilla de prueba ('hello_world') enviada al {destino}.\n\n"
+                "Tip: responde o escribe 'hola' al número +1 555 164 5165 para habilitar también mensajes de texto libre (ventana de 24 h)."
+            )
         else:
             messagebox.showerror("Error de Meta", msg)
 
@@ -917,9 +921,12 @@ class AjustesView(ctk.CTkFrame):
             )
             self._abrir_config_wa()
             return
-        ok, msg, _ = self.wa.enviar_texto(destino, "🔥 Prueba rápida desde Ajustes de Alfa Gas.")
+        ok, msg, _ = self.wa.enviar_plantilla(destino, nombre_plantilla="hello_world", idioma="en_US")
         if ok:
-            messagebox.showinfo("WhatsApp enviado", f"Mensaje de prueba enviado al {destino}.")
+            messagebox.showinfo(
+                "WhatsApp enviado",
+                f"Plantilla de prueba ('hello_world') enviada al {destino}."
+            )
         else:
             messagebox.showerror("Error al enviar", msg)
 
