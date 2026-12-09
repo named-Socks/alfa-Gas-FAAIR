@@ -145,7 +145,13 @@ class MenuView(ctk.CTkFrame):
         self.lbl_admin.pack(side="right", padx=(12, 14))
 
         # Contenedor principal responsivo
-        card = ctk.CTkFrame(self, fg_color="#F8F9FA", corner_radius=24)
+        card = ctk.CTkFrame(
+            self,
+            fg_color="#F8F9FA",
+            corner_radius=24,
+            border_width=1.5,
+            border_color="#214328"
+        )
         card.pack(fill="both", expand=True, padx=60, pady=40)
 
         ctk.CTkLabel(

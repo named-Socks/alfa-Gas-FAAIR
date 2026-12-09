@@ -421,7 +421,13 @@ class AdministradoresView(ctk.CTkFrame):
         self.lbl_admin.pack(side="right", padx=(12, 14))
 
         # Contenedor principal
-        main_frame = ctk.CTkFrame(self, fg_color="#FFFFFF", corner_radius=15)
+        main_frame = ctk.CTkFrame(
+            self,
+            fg_color="#FFFFFF",
+            corner_radius=15,
+            border_width=1.5,
+            border_color="#214328"
+        )
         main_frame.pack(fill="both", expand=True, padx=20, pady=20)
 
         # Panel superior de filtros y acciones
