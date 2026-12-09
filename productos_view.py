@@ -5,6 +5,7 @@ import customtkinter as ctk
 from tkinter import ttk, messagebox
 from PIL import Image
 from database import formatear_fecha, ComboBuscable, centrar_modal
+from iconos import obtener_icono
 from excepciones import ValidacionError
 from validaciones import (
     validar_capacidad_kg,
@@ -41,7 +42,8 @@ class _MiniCalendario(ctk.CTkToplevel):
         nav.pack_propagate(False)
 
         ctk.CTkButton(
-            nav, text="◀", width=34, height=30, fg_color="transparent",
+            nav, text="", image=obtener_icono("chevron_left", "#FFFFFF", 16),
+            width=34, height=30, fg_color="transparent",
             hover_color="#18321E", text_color="#FFFFFF", font=("Arial", 14, "bold"),
             command=self._mes_anterior
         ).pack(side="left", padx=6)
@@ -52,7 +54,8 @@ class _MiniCalendario(ctk.CTkToplevel):
         self.lbl_mes.pack(side="left", expand=True)
 
         ctk.CTkButton(
-            nav, text="▶", width=34, height=30, fg_color="transparent",
+            nav, text="", image=obtener_icono("chevron_right", "#FFFFFF", 16),
+            width=34, height=30, fg_color="transparent",
             hover_color="#18321E", text_color="#FFFFFF", font=("Arial", 14, "bold"),
             command=self._mes_siguiente
         ).pack(side="right", padx=6)
@@ -149,7 +152,9 @@ class ModalActualizarPrecio(ctk.CTkToplevel):
         header.pack_propagate(False)
         ctk.CTkLabel(
             header,
-            text="💲 Registrar nuevo precio",
+            image=obtener_icono("dollar", "#FFFFFF", 22),
+            text="  Registrar nuevo precio",
+            compound="left",
             font=("Arial", 21, "bold"),
             text_color="#FFFFFF"
         ).pack(side="left", padx=24)
@@ -261,7 +266,8 @@ class ModalActualizarPrecio(ctk.CTkToplevel):
 
         ctk.CTkButton(
             fila_inicio,
-            text="📅",
+            text="",
+            image=obtener_icono("calendar", "#214328", 18),
             width=46,
             height=42,
             fg_color="#EEF4F0",
@@ -298,7 +304,8 @@ class ModalActualizarPrecio(ctk.CTkToplevel):
 
         ctk.CTkButton(
             fila_fin,
-            text="✕",
+            text="",
+            image=obtener_icono("close", "#C0392B", 15),
             width=40,
             height=42,
             fg_color="#F8F9FA",
@@ -313,7 +320,8 @@ class ModalActualizarPrecio(ctk.CTkToplevel):
 
         ctk.CTkButton(
             fila_fin,
-            text="📅",
+            text="",
+            image=obtener_icono("calendar", "#214328", 18),
             width=46,
             height=42,
             fg_color="#EEF4F0",
@@ -412,7 +420,9 @@ class ModalNuevoProducto(ctk.CTkToplevel):
         header.pack_propagate(False)
         ctk.CTkLabel(
             header,
-            text="➕ Registrar nuevo producto",
+            image=obtener_icono("plus", "#FFFFFF", 22),
+            text="  Registrar nuevo producto",
+            compound="left",
             font=("Arial", 21, "bold"),
             text_color="#FFFFFF"
         ).pack(side="left", padx=24)
@@ -433,7 +443,8 @@ class ModalNuevoProducto(ctk.CTkToplevel):
             text_color="#1E293B", font=("Arial", 15, "bold"), corner_radius=10, command=self.destroy
         ).pack(side="left", expand=True, fill="x", padx=(0, 8))
         ctk.CTkButton(
-            btns, text="💾 Guardar producto", height=42, fg_color="#214328", hover_color="#18321E",
+            btns, text=" Guardar producto", image=obtener_icono("save", "#FFFFFF", 18), compound="left",
+            height=42, fg_color="#214328", hover_color="#18321E",
             text_color="#FFFFFF", font=("Arial", 15, "bold"), corner_radius=10, command=self.guardar
         ).pack(side="right", expand=True, fill="x", padx=(8, 0))
 
@@ -503,7 +514,8 @@ class ModalNuevoProducto(ctk.CTkToplevel):
         self.entry_inicio.pack(side="left", fill="x", expand=True, padx=(0, 8))
         self.entry_inicio.insert(0, date.today().strftime("%d/%m/%Y"))
         ctk.CTkButton(
-            fila_ini, text="📅", width=44, height=40, fg_color="#EEF4F0", hover_color="#D5E5DA",
+            fila_ini, text="", image=obtener_icono("calendar", "#214328", 18), width=44, height=40,
+            fg_color="#EEF4F0", hover_color="#D5E5DA",
             text_color="#214328", border_width=1.5, border_color="#214328", corner_radius=8,
             command=lambda: self._abrir_calendario(self.entry_inicio)
         ).pack(side="right")
@@ -517,12 +529,14 @@ class ModalNuevoProducto(ctk.CTkToplevel):
         )
         self.entry_fin.pack(side="left", fill="x", expand=True, padx=(0, 6))
         ctk.CTkButton(
-            fila_fin, text="✕", width=38, height=40, fg_color="#F8F9FA", hover_color="#FADBD8",
+            fila_fin, text="", image=obtener_icono("close", "#C0392B", 15), width=38, height=40,
+            fg_color="#F8F9FA", hover_color="#FADBD8",
             text_color="#C0392B", border_width=1.5, border_color="#CBD5E1", corner_radius=8,
             command=lambda: self.entry_fin.delete(0, "end")
         ).pack(side="right", padx=(6, 0))
         ctk.CTkButton(
-            fila_fin, text="📅", width=44, height=40, fg_color="#EEF4F0", hover_color="#D5E5DA",
+            fila_fin, text="", image=obtener_icono("calendar", "#214328", 18), width=44, height=40,
+            fg_color="#EEF4F0", hover_color="#D5E5DA",
             text_color="#214328", border_width=1.5, border_color="#214328", corner_radius=8,
             command=lambda: self._abrir_calendario(self.entry_fin)
         ).pack(side="right")
@@ -623,14 +637,18 @@ class ProductosView(ctk.CTkFrame):
         else:
             ctk.CTkLabel(
                 header,
-                text="🔥 ALFA GAS      Productos y precios",
+                image=obtener_icono("flame", "#F5B041", 28),
+                text="  ALFA GAS      Productos y precios",
+                compound="left",
                 font=("Arial", 28, "bold"),
                 text_color="#FFFFFF"
             ).pack(side="left", padx=35, pady=22)
 
         ctk.CTkButton(
             header,
-            text="Salir 🚪",
+            text="Salir ",
+            image=obtener_icono("logout", "#C0392B", 20),
+            compound="right",
             fg_color="#FFFFFF",
             text_color="#C0392B",
             border_width=2,
@@ -645,7 +663,9 @@ class ProductosView(ctk.CTkFrame):
 
         ctk.CTkButton(
             header,
-            text="Menú 🏠",
+            text="Menú ",
+            image=obtener_icono("home", "#214328", 20),
+            compound="right",
             fg_color="#F8F9FA",
             text_color="#214328",
             hover_color="#E2E6EA",
@@ -658,6 +678,8 @@ class ProductosView(ctk.CTkFrame):
 
         self.lbl_admin = ctk.CTkLabel(
             header,
+            image=obtener_icono("user", "#FFFFFF", 20),
+            compound="left",
             text="",
             font=("Arial", 22, "bold"),
             text_color="#FFFFFF"
@@ -711,7 +733,7 @@ class ProductosView(ctk.CTkFrame):
 
         self.entry_buscar = ctk.CTkEntry(
             top_bar,
-            placeholder_text="🔍 Buscar producto o código...",
+            placeholder_text="Buscar producto o código...",
             width=230,
             height=44,
             font=("Arial", 15),
@@ -726,8 +748,10 @@ class ProductosView(ctk.CTkFrame):
 
         ctk.CTkButton(
             top_bar,
-            text="➕ Nuevo producto",
-            width=165,
+            text=" Nuevo producto",
+            image=obtener_icono("plus", "#FFFFFF", 18),
+            compound="left",
+            width=172,
             height=44,
             fg_color="#1E40AF",
             hover_color="#1E3A8A",
@@ -739,8 +763,10 @@ class ProductosView(ctk.CTkFrame):
 
         ctk.CTkButton(
             top_bar,
-            text="⛔ Desactivar",
-            width=130,
+            text=" Desactivar",
+            image=obtener_icono("ban", "#FFFFFF", 18),
+            compound="left",
+            width=136,
             height=44,
             fg_color="#991B1B",
             hover_color="#7F1D1D",
@@ -752,8 +778,10 @@ class ProductosView(ctk.CTkFrame):
 
         ctk.CTkButton(
             top_bar,
-            text="💲 Actualizar precio",
-            width=175,
+            text=" Actualizar precio",
+            image=obtener_icono("dollar", "#FFFFFF", 18),
+            compound="left",
+            width=182,
             height=44,
             fg_color="#214328",
             hover_color="#18321E",
@@ -898,5 +926,5 @@ class ProductosView(ctk.CTkFrame):
     def tkraise(self, *args, **kwargs):
         super().tkraise(*args, **kwargs)
         if self.controller.admin_actual:
-            self.lbl_admin.configure(text=f"👤 {self.controller.admin_actual}")
+            self.lbl_admin.configure(text=f"  {self.controller.admin_actual}")
         self.cargar_datos()

@@ -12,6 +12,11 @@ from productos_view import ProductosView
 from ajustes_view import AjustesView
 from administradores_view import AdministradoresView
 from webhook_whatsapp import iniciar_webhook_en_segundo_plano
+from config_ui import (
+    aplicar_fuente_global,
+    cargar_config_ui,
+    obtener_delta_fuente,
+)
 
 ctk.set_appearance_mode("Light")
 ctk.set_default_color_theme("green")
@@ -31,6 +36,9 @@ class AlfaGasApp(ctk.CTk):
         self.admin_actual = None
         self.id_sucursal_actual = None
 
+        # Carga preferencia guardada de tamaño de fuente antes de construir las vistas
+        cargar_config_ui()
+
         # Arranca el receptor del bot de WhatsApp en segundo plano (puerto 5000)
         iniciar_webhook_en_segundo_plano(puerto=5000)
 
@@ -41,14 +49,20 @@ class AlfaGasApp(ctk.CTk):
 
         self.vistas = {}
         self.registrar_vistas()
+        aplicar_fuente_global(self)
         self.mostrar_pantalla("login")
+
+    def cambiar_tamano_fuente(self, clave):
+        """Aplica y guarda el tamaño de fuente sin alterar la estructura ni las tablas."""
+        aplicar_fuente_global(self, clave)
 
     def configurar_estilo_tablas(self):
         style = ttk.Style()
         style.theme_use("clam")
+        tam_tabla = max(10, 13 + obtener_delta_fuente())
         style.configure(
             "Treeview",
-            font=("Arial", 13),
+            font=("Arial", tam_tabla),
             rowheight=44,
             background="#FFFFFF",
             foreground="#1C2833",
@@ -57,7 +71,7 @@ class AlfaGasApp(ctk.CTk):
         )
         style.configure(
             "Treeview.Heading",
-            font=("Arial", 13, "bold"),
+            font=("Arial", tam_tabla, "bold"),
             background="#214328",
             foreground="#FFFFFF",
             padding=(10, 12),
@@ -79,7 +93,8 @@ class AlfaGasApp(ctk.CTk):
         if not isinstance(tree, ttk.Treeview):
             return
 
-        tree.tag_configure("fila_seleccionada", font=("Arial", 13, "bold"))
+        tam_tabla = max(10, 13 + obtener_delta_fuente())
+        tree.tag_configure("fila_seleccionada", font=("Arial", tam_tabla, "bold"))
         seleccionados = set(tree.selection())
 
         def actualizar_nodos(padre=""):

@@ -4,6 +4,7 @@ import customtkinter as ctk
 from tkinter import ttk, messagebox, filedialog
 from PIL import Image
 from database import SelectorFecha, texto_a_fecha, formatear_fecha, ComboBuscable
+from iconos import obtener_icono
 from excepciones import ValidacionError
 
 
@@ -31,14 +32,18 @@ class ReportesView(ctk.CTkFrame):
         else:
             ctk.CTkLabel(
                 header,
-                text="🔥 ALFA GAS      Reportes de ventas por zona",
+                image=obtener_icono("flame", "#F5B041", 28),
+                text="  ALFA GAS      Reportes de ventas por zona",
+                compound="left",
                 font=("Arial", 28, "bold"),
                 text_color="#FFFFFF"
             ).pack(side="left", padx=35, pady=22)
 
         ctk.CTkButton(
             header,
-            text="Salir 🚪",
+            text="Salir ",
+            image=obtener_icono("logout", "#C0392B", 20),
+            compound="right",
             fg_color="#FFFFFF",
             text_color="#C0392B",
             border_width=2,
@@ -53,7 +58,9 @@ class ReportesView(ctk.CTkFrame):
 
         ctk.CTkButton(
             header,
-            text="Menú 🏠",
+            text="Menú ",
+            image=obtener_icono("home", "#214328", 20),
+            compound="right",
             fg_color="#F8F9FA",
             text_color="#214328",
             hover_color="#E2E6EA",
@@ -66,6 +73,8 @@ class ReportesView(ctk.CTkFrame):
 
         self.lbl_admin = ctk.CTkLabel(
             header,
+            image=obtener_icono("user", "#FFFFFF", 20),
+            compound="left",
             text="",
             font=("Arial", 22, "bold"),
             text_color="#FFFFFF"
@@ -179,8 +188,10 @@ class ReportesView(ctk.CTkFrame):
 
         ctk.CTkButton(
             fila_fechas,
-            text="🔍 Filtrar",
-            width=110,
+            text=" Filtrar",
+            image=obtener_icono("search", "#18321E", 18),
+            compound="left",
+            width=114,
             height=44,
             fg_color="#ABEBC6",
             hover_color="#82E0AA",
@@ -192,8 +203,10 @@ class ReportesView(ctk.CTkFrame):
 
         ctk.CTkButton(
             fila_fechas,
-            text="🔄 Limpiar",
-            width=110,
+            text=" Limpiar",
+            image=obtener_icono("refresh", "#1E293B", 18),
+            compound="left",
+            width=116,
             height=44,
             fg_color="#F5CBA7",
             hover_color="#F0B27A",
@@ -205,8 +218,10 @@ class ReportesView(ctk.CTkFrame):
 
         ctk.CTkButton(
             fila_fechas,
-            text="Exportar CSV 📥",
-            width=165,
+            text="Exportar CSV ",
+            image=obtener_icono("download", "#FFFFFF", 18),
+            compound="right",
+            width=170,
             height=44,
             fg_color="#214328",
             hover_color="#18321E",
@@ -486,6 +501,6 @@ class ReportesView(ctk.CTkFrame):
     def tkraise(self, *args, **kwargs):
         super().tkraise(*args, **kwargs)
         if self.controller.admin_actual:
-            self.lbl_admin.configure(text=f"👤 {self.controller.admin_actual}")
+            self.lbl_admin.configure(text=f"  {self.controller.admin_actual}")
         self._cargar_filtros_zona()
         self.cargar_datos()

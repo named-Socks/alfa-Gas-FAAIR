@@ -10,6 +10,8 @@ import mysql.connector
 from mysql.connector import Error
 import bcrypt
 import customtkinter as ctk
+from config_ui import aplicar_fuente_en_arbol, fuente_escalada
+from iconos import obtener_icono
 from excepciones import (
     AlfaGasError,
     AutenticacionError,
@@ -290,7 +292,8 @@ class ComboBuscable(ctk.CTkFrame):
 
         self.btn_flecha = ctk.CTkButton(
             self,
-            text="▼",
+            text="",
+            image=obtener_icono("chevron_down", "#FFFFFF", 16),
             width=38,
             height=height - 8,
             corner_radius=7,
@@ -535,6 +538,7 @@ class ComboBuscable(ctk.CTkFrame):
 
 def centrar_modal(modal, ancho_deseado, alto_deseado, foco_widget=None):
     """Ajusta el modal al tamaño disponible en pantalla, lo centra y asigna foco."""
+    aplicar_fuente_en_arbol(modal)
     modal.update_idletasks()
     sw = modal.winfo_screenwidth()
     sh = modal.winfo_screenheight()
@@ -588,7 +592,8 @@ class _CalendarioPopup(ctk.CTkToplevel):
 
         ctk.CTkButton(
             header,
-            text="◀",
+            text="",
+            image=obtener_icono("chevron_left", "#FFFFFF", 16),
             width=34,
             height=30,
             fg_color="transparent",
@@ -608,7 +613,8 @@ class _CalendarioPopup(ctk.CTkToplevel):
 
         ctk.CTkButton(
             header,
-            text="▶",
+            text="",
+            image=obtener_icono("chevron_right", "#FFFFFF", 16),
             width=34,
             height=30,
             fg_color="transparent",
@@ -779,19 +785,22 @@ class SelectorFecha(ctk.CTkFrame):
 
         self.btn_fecha = ctk.CTkButton(
             self,
-            text=f"📅 {placeholder}",
+            image=obtener_icono("calendar", "#214328", 18),
+            text=f" {placeholder}",
+            compound="left",
             fg_color="transparent",
             text_color="#4B5563",
             hover_color="#EEF4F0",
-            font=("Arial", 16),
+            font=fuente_escalada(16),
             anchor="w",
             command=self._abrir_calendario
         )
-        self.btn_fecha.pack(side="left", fill="both", expand=True, padx=(4, 0))
+        self.btn_fecha.pack(side="left", fill="both", expand=True, padx=(6, 0))
 
         self.btn_limpiar = ctk.CTkButton(
             self,
-            text="✕",
+            text="",
+            image=obtener_icono("close", "#6B7280", 14),
             width=28,
             height=28,
             corner_radius=6,
@@ -811,17 +820,19 @@ class SelectorFecha(ctk.CTkFrame):
     def set_fecha(self, nueva_fecha):
         self._fecha = nueva_fecha
         if nueva_fecha:
+            self.btn_fecha._fuente_base = ("Arial", 16, "bold", "roman")
             self.btn_fecha.configure(
-                text=f"📅 {nueva_fecha.strftime('%d/%m/%Y')}",
+                text=f" {nueva_fecha.strftime('%d/%m/%Y')}",
                 text_color="#111827",
-                font=("Arial", 16, "bold")
+                font=fuente_escalada(16, "bold")
             )
             self.btn_limpiar.pack(side="right", padx=(0, 4))
         else:
+            self.btn_fecha._fuente_base = ("Arial", 16, "normal", "roman")
             self.btn_fecha.configure(
-                text=f"📅 {self.placeholder}",
+                text=f" {self.placeholder}",
                 text_color="#4B5563",
-                font=("Arial", 16)
+                font=fuente_escalada(16)
             )
             self.btn_limpiar.pack_forget()
 

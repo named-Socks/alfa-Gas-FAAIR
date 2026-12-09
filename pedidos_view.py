@@ -4,6 +4,7 @@ import customtkinter as ctk
 from tkinter import ttk, messagebox
 from PIL import Image
 from database import armar_direccion, ComboBuscable, TooltipTabla, centrar_modal
+from iconos import obtener_icono
 from excepciones import ValidacionError
 from validaciones import MAX_LITROS_PEDIDO, MAX_PIEZAS_PEDIDO, validar_cantidad_pedido
 from whatsapp_service import WhatsAppService
@@ -36,7 +37,9 @@ class ModalNuevoPedido(ctk.CTkToplevel):
 
         ctk.CTkLabel(
             header,
-            text="➕  Nuevo pedido manual",
+            image=obtener_icono("plus", "#FFFFFF", 22),
+            text="  Nuevo pedido manual",
+            compound="left",
             font=("Arial", 24, "bold"),
             text_color="#FFFFFF"
         ).pack(side="left", padx=24)
@@ -465,14 +468,18 @@ class PedidosView(ctk.CTkFrame):
         else:
             ctk.CTkLabel(
                 header,
-                text="🔥 ALFA GAS      Pedidos",
+                image=obtener_icono("flame", "#F5B041", 28),
+                text="  ALFA GAS      Pedidos",
+                compound="left",
                 font=("Arial", 28, "bold"),
                 text_color="#FFFFFF"
             ).pack(side="left", padx=35, pady=22)
 
         ctk.CTkButton(
             header,
-            text="Salir 🚪",
+            text="Salir ",
+            image=obtener_icono("logout", "#C0392B", 20),
+            compound="right",
             fg_color="#FFFFFF",
             text_color="#C0392B",
             border_width=2,
@@ -487,7 +494,9 @@ class PedidosView(ctk.CTkFrame):
 
         ctk.CTkButton(
             header,
-            text="Menú 🏠",
+            text="Menú ",
+            image=obtener_icono("home", "#214328", 20),
+            compound="right",
             fg_color="#F8F9FA",
             text_color="#214328",
             hover_color="#E2E6EA",
@@ -500,6 +509,8 @@ class PedidosView(ctk.CTkFrame):
 
         self.lbl_admin = ctk.CTkLabel(
             header,
+            image=obtener_icono("user", "#FFFFFF", 20),
+            compound="left",
             text="",
             font=("Arial", 22, "bold"),
             text_color="#FFFFFF"
@@ -556,8 +567,10 @@ class PedidosView(ctk.CTkFrame):
 
         ctk.CTkButton(
             top_bar,
-            text="🔄 Limpiar",
-            width=110,
+            text=" Limpiar",
+            image=obtener_icono("refresh", "#1E293B", 18),
+            compound="left",
+            width=116,
             height=44,
             fg_color="#F5CBA7",
             hover_color="#F0B27A",
@@ -569,7 +582,7 @@ class PedidosView(ctk.CTkFrame):
 
         self.entry_busqueda = ctk.CTkEntry(
             top_bar,
-            placeholder_text="🔍 Buscar por cliente o folio...",
+            placeholder_text="Buscar por cliente o folio...",
             width=310,
             height=44,
             font=("Arial", 16),
@@ -611,7 +624,9 @@ class PedidosView(ctk.CTkFrame):
 
         ctk.CTkButton(
             accion_bar,
-            text="Actualizar estatus ✔",
+            text="Actualizar estatus ",
+            image=obtener_icono("check", "#FFFFFF", 18),
+            compound="right",
             fg_color="#214328",
             hover_color="#18321E",
             text_color="#FFFFFF",
@@ -623,7 +638,9 @@ class PedidosView(ctk.CTkFrame):
 
         ctk.CTkButton(
             accion_bar,
-            text="➕ Nuevo pedido",
+            text=" Nuevo pedido",
+            image=obtener_icono("plus", "#FFFFFF", 18),
+            compound="left",
             fg_color="#214328",
             hover_color="#18321E",
             text_color="#FFFFFF",
@@ -831,5 +848,5 @@ class PedidosView(ctk.CTkFrame):
     def tkraise(self, *args, **kwargs):
         super().tkraise(*args, **kwargs)
         if self.controller.admin_actual:
-            self.lbl_admin.configure(text=f"👤 {self.controller.admin_actual}")
+            self.lbl_admin.configure(text=f"  {self.controller.admin_actual}")
         self.cargar_datos()

@@ -4,6 +4,8 @@ import customtkinter as ctk
 from tkinter import filedialog, messagebox
 from PIL import Image
 from database import ComboBuscable, centrar_modal
+from config_ui import OPCIONES_FUENTE, obtener_clave_fuente
+from iconos import obtener_icono
 from excepciones import ValidacionError
 from validaciones import (
     validar_api_version,
@@ -37,7 +39,9 @@ class ModalCambiarContrasena(ctk.CTkToplevel):
         header.pack_propagate(False)
         ctk.CTkLabel(
             header,
-            text="🔒 Cambiar contraseña",
+            image=obtener_icono("lock", "#FFFFFF", 22),
+            text="  Cambiar contraseña",
+            compound="left",
             font=("Arial", 22, "bold"),
             text_color="#FFFFFF"
         ).pack(side="left", padx=24)
@@ -128,7 +132,8 @@ class ModalCambiarContrasena(ctk.CTkToplevel):
 
         btn_ojo = ctk.CTkButton(
             fila,
-            text="👁️",
+            text="",
+            image=obtener_icono("eye", "#1E293B", 20),
             width=44,
             height=44,
             font=("Arial", 16),
@@ -144,10 +149,10 @@ class ModalCambiarContrasena(ctk.CTkToplevel):
     def _alternar_visibilidad(self, entry, boton):
         if entry.cget("show") == "•":
             entry.configure(show="")
-            boton.configure(fg_color="#D5E8D4")
+            boton.configure(fg_color="#D5E8D4", image=obtener_icono("eye_off", "#214328", 20))
         else:
             entry.configure(show="•")
-            boton.configure(fg_color="#E9ECEF")
+            boton.configure(fg_color="#E9ECEF", image=obtener_icono("eye", "#1E293B", 20))
 
     def _centrar_y_enfocar(self):
         centrar_modal(self, 480, 530, self.entry_actual)
@@ -197,7 +202,9 @@ class ModalAgregarAdministrador(ctk.CTkToplevel):
         header.pack_propagate(False)
         ctk.CTkLabel(
             header,
-            text="➕ Nuevo administrador",
+            image=obtener_icono("plus", "#FFFFFF", 22),
+            text="  Nuevo administrador",
+            compound="left",
             font=("Arial", 22, "bold"),
             text_color="#FFFFFF"
         ).pack(side="left", padx=24)
@@ -352,7 +359,9 @@ class ModalConfigWhatsApp(ctk.CTkToplevel):
         header.pack_propagate(False)
         ctk.CTkLabel(
             header,
-            text="📲 Conexión WhatsApp Cloud API",
+            image=obtener_icono("phone", "#FFFFFF", 22),
+            text="  Conexión WhatsApp Cloud API",
+            compound="left",
             font=("Arial", 22, "bold"),
             text_color="#FFFFFF"
         ).pack(side="left", padx=24)
@@ -366,7 +375,9 @@ class ModalConfigWhatsApp(ctk.CTkToplevel):
 
         ctk.CTkButton(
             fila_botones,
-            text="Probar envío 📲",
+            text=" Probar envío",
+            image=obtener_icono("phone", "#214328", 18),
+            compound="left",
             height=44,
             fg_color="#FFFFFF",
             text_color="#214328",
@@ -503,14 +514,18 @@ class AjustesView(ctk.CTkFrame):
         else:
             ctk.CTkLabel(
                 header,
-                text="🔥 ALFA GAS      Configuración y ajustes",
+                image=obtener_icono("flame", "#F5B041", 28),
+                text="  ALFA GAS      Configuración y ajustes",
+                compound="left",
                 font=("Arial", 28, "bold"),
                 text_color="#FFFFFF"
             ).pack(side="left", padx=35, pady=22)
 
         ctk.CTkButton(
             header,
-            text="Salir 🚪",
+            text="Salir ",
+            image=obtener_icono("logout", "#C0392B", 20),
+            compound="right",
             fg_color="#FFFFFF",
             text_color="#C0392B",
             border_width=2,
@@ -525,7 +540,9 @@ class AjustesView(ctk.CTkFrame):
 
         ctk.CTkButton(
             header,
-            text="Menú 🏠",
+            text="Menú ",
+            image=obtener_icono("home", "#214328", 20),
+            compound="right",
             fg_color="#F8F9FA",
             text_color="#214328",
             hover_color="#E2E6EA",
@@ -538,6 +555,8 @@ class AjustesView(ctk.CTkFrame):
 
         self.lbl_admin = ctk.CTkLabel(
             header,
+            image=obtener_icono("user", "#FFFFFF", 20),
+            compound="left",
             text="",
             font=("Arial", 22, "bold"),
             text_color="#FFFFFF"
@@ -545,13 +564,13 @@ class AjustesView(ctk.CTkFrame):
         self.lbl_admin.pack(side="right", padx=(12, 14))
 
         main_frame = ctk.CTkFrame(self, fg_color="transparent")
-        main_frame.pack(fill="both", expand=True, padx=40, pady=40)
+        main_frame.pack(fill="both", expand=True, padx=36, pady=(20, 18))
 
         for i in range(3):
             main_frame.grid_columnconfigure(i, weight=1, uniform="cards_ajustes")
 
         # Tarjeta 1: Conexión con WhatsApp
-        card_wa = self._crear_tarjeta(main_frame, 0, "Conexión con WhatsApp")
+        card_wa = self._crear_tarjeta(main_frame, 0, "Conexión con WhatsApp", icono="phone")
         self.lbl_wa_info = ctk.CTkLabel(
             card_wa,
             text="",
@@ -560,17 +579,19 @@ class AjustesView(ctk.CTkFrame):
             justify="center",
             wraplength=280
         )
-        self.lbl_wa_info.pack(pady=(22, 8), padx=16)
+        self.lbl_wa_info.pack(pady=(18, 8), padx=16)
 
         self.btn_ver_token = ctk.CTkButton(
             card_wa,
-            text="👁️ Mostrar token",
+            text=" Mostrar token",
+            image=obtener_icono("eye", "#1E293B", 16),
+            compound="left",
             fg_color="#E9ECEF",
             text_color="#1E293B",
             hover_color="#D5DBDB",
             font=("Arial", 13, "bold"),
             height=32,
-            width=150,
+            width=155,
             corner_radius=8,
             command=self._alternar_token
         )
@@ -578,32 +599,36 @@ class AjustesView(ctk.CTkFrame):
 
         ctk.CTkButton(
             card_wa,
-            text="Configurar API ⚙️",
+            text=" Configurar API",
+            image=obtener_icono("settings", "#214328", 18),
+            compound="left",
             fg_color="#FFFFFF",
             text_color="#214328",
             border_width=2,
             border_color="#214328",
             hover_color="#E9ECEF",
             font=("Arial", 16, "bold"),
-            height=44,
+            height=42,
             corner_radius=10,
             command=self._abrir_config_wa
-        ).pack(side="bottom", pady=20, padx=24, fill="x")
+        ).pack(side="bottom", pady=16, padx=24, fill="x")
 
         ctk.CTkButton(
             card_wa,
-            text="Probar envío 📲",
+            text=" Probar envío",
+            image=obtener_icono("phone", "#FFFFFF", 18),
+            compound="left",
             fg_color="#214328",
             text_color="#FFFFFF",
             hover_color="#18321E",
             font=("Arial", 16, "bold"),
-            height=44,
+            height=42,
             corner_radius=10,
             command=self._prueba_rapida_wa
-        ).pack(side="bottom", pady=(0, 10), padx=24, fill="x")
+        ).pack(side="bottom", pady=(0, 8), padx=24, fill="x")
 
         # Tarjeta 2: Seguridad de usuario
-        card_seg = self._crear_tarjeta(main_frame, 1, "Seguridad de usuario")
+        card_seg = self._crear_tarjeta(main_frame, 1, "Seguridad de usuario", icono="lock")
         self.lbl_usuario_seg = ctk.CTkLabel(
             card_seg,
             text="Usuario: admin\n\nRol: Administrador",
@@ -611,48 +636,54 @@ class AjustesView(ctk.CTkFrame):
             text_color="#1E293B",
             justify="center"
         )
-        self.lbl_usuario_seg.pack(pady=(22, 10))
+        self.lbl_usuario_seg.pack(pady=(18, 8))
 
         self.btn_gestionar_admins = ctk.CTkButton(
             card_seg,
-            text="👥 Gestionar administradores",
+            text=" Gestionar administradores",
+            image=obtener_icono("users", "#FFFFFF", 18),
+            compound="left",
             fg_color="#214328",
             text_color="#FFFFFF",
             hover_color="#18321E",
             font=("Arial", 16, "bold"),
-            height=44,
+            height=42,
             corner_radius=10,
             command=lambda: self.controller.mostrar_pantalla("administradores")
         )
 
         self.btn_nuevo_admin = ctk.CTkButton(
             card_seg,
-            text="➕ Nuevo administrador",
+            text=" Nuevo administrador",
+            image=obtener_icono("plus", "#FFFFFF", 18),
+            compound="left",
             fg_color="#2E5E38",
             text_color="#FFFFFF",
             hover_color="#214328",
             font=("Arial", 16, "bold"),
-            height=44,
+            height=42,
             corner_radius=10,
             command=self._abrir_nuevo_admin
         )
 
         ctk.CTkButton(
             card_seg,
-            text="Cambiar contraseña",
+            text=" Cambiar contraseña",
+            image=obtener_icono("lock", "#214328", 18),
+            compound="left",
             fg_color="#FFFFFF",
             text_color="#214328",
             border_width=2,
             border_color="#214328",
             hover_color="#E9ECEF",
             font=("Arial", 16, "bold"),
-            height=44,
+            height=42,
             corner_radius=10,
             command=self._abrir_cambiar_pass
-        ).pack(side="bottom", pady=20, padx=24, fill="x")
+        ).pack(side="bottom", pady=16, padx=24, fill="x")
 
         # Tarjeta 3: Base de datos local
-        card_bd = self._crear_tarjeta(main_frame, 2, "Base de datos local")
+        card_bd = self._crear_tarjeta(main_frame, 2, "Base de datos local", icono="database")
         self.lbl_ultimo_respaldo = ctk.CTkLabel(
             card_bd,
             text="Último respaldo:\nSin respaldos aún",
@@ -661,52 +692,209 @@ class AjustesView(ctk.CTkFrame):
             justify="center",
             wraplength=260
         )
-        self.lbl_ultimo_respaldo.pack(pady=45)
+        self.lbl_ultimo_respaldo.pack(pady=38)
 
         ctk.CTkButton(
             card_bd,
-            text="Guardar respaldo",
+            text=" Guardar respaldo",
+            image=obtener_icono("save", "#214328", 18),
+            compound="left",
             fg_color="#FFFFFF",
             text_color="#214328",
             border_width=2,
             border_color="#214328",
             hover_color="#E9ECEF",
             font=("Arial", 16, "bold"),
-            height=44,
+            height=42,
             corner_radius=10,
             command=self.guardar_respaldo_manual
-        ).pack(side="bottom", pady=20, padx=24, fill="x")
+        ).pack(side="bottom", pady=16, padx=24, fill="x")
+
+        # Tarjeta 4 (ancho completo): Apariencia y tamaño de fuente
+        self._botones_fuente = {}
+        self._crear_tarjeta_fuente(main_frame)
 
     def _cerrar_sesion(self):
         self.controller.admin_actual = None
         self.controller.id_sucursal_actual = None
         self.controller.mostrar_pantalla("login")
 
-    def _crear_tarjeta(self, parent, columna, titulo):
+    def _crear_tarjeta(self, parent, columna, titulo, icono=None):
         card = ctk.CTkFrame(
             parent,
             fg_color="#FFFFFF",
             border_width=1.5,
             border_color="#CBD5E1",
             corner_radius=14,
-            height=400
+            height=372
         )
-        card.grid(row=0, column=columna, padx=18, pady=20, sticky="nsew")
+        card.grid(row=0, column=columna, padx=16, pady=(10, 14), sticky="nsew")
         card.grid_propagate(False)
 
-        card_header = ctk.CTkFrame(card, fg_color="#214328", corner_radius=0, height=56)
+        card_header = ctk.CTkFrame(card, fg_color="#214328", corner_radius=0, height=52)
         card_header.pack(fill="x", side="top")
+        card_header.pack_propagate(False)
+        lbl_kwargs = {
+            "text": f"  {titulo}" if icono else titulo,
+            "font": ("Arial", 17, "bold"),
+            "text_color": "#FFFFFF",
+        }
+        if icono:
+            lbl_kwargs["image"] = obtener_icono(icono, "#FFFFFF", 19)
+            lbl_kwargs["compound"] = "left"
+        ctk.CTkLabel(card_header, **lbl_kwargs).pack(pady=12)
+        return card
+
+    def _crear_tarjeta_fuente(self, parent):
+        card = ctk.CTkFrame(
+            parent,
+            fg_color="#FFFFFF",
+            border_width=1.5,
+            border_color="#CBD5E1",
+            corner_radius=14,
+            height=176
+        )
+        card.grid(row=1, column=0, columnspan=3, padx=16, pady=(2, 10), sticky="nsew")
+        card.pack_propagate(False)
+
+        card_header = ctk.CTkFrame(card, fg_color="#214328", corner_radius=0, height=48)
+        card_header.pack(fill="x", side="top")
+        card_header.pack_propagate(False)
+
         ctk.CTkLabel(
             card_header,
-            text=titulo,
+            image=obtener_icono("type", "#FFFFFF", 19),
+            text="  Apariencia y tamaño de fuente",
+            compound="left",
             font=("Arial", 17, "bold"),
             text_color="#FFFFFF"
-        ).pack(pady=14)
-        return card
+        ).pack(side="left", padx=20, pady=10)
+
+        ctk.CTkLabel(
+            card_header,
+            text="Se aplica a pantallas, modales y tablas sin alterar su estructura",
+            font=("Arial", 13),
+            text_color="#D5E8D4"
+        ).pack(side="right", padx=20, pady=10)
+
+        cuerpo = ctk.CTkFrame(card, fg_color="transparent")
+        cuerpo.pack(fill="both", expand=True, padx=22, pady=14)
+
+        lado_izq = ctk.CTkFrame(cuerpo, fg_color="transparent")
+        lado_izq.pack(side="left", fill="both", expand=True, padx=(0, 18))
+
+        self.lbl_estado_fuente = ctk.CTkLabel(
+            lado_izq,
+            text="Tamaño actual: Normal (Estándar)",
+            font=("Arial", 15, "bold"),
+            text_color="#1E293B"
+        )
+        self.lbl_estado_fuente.pack(anchor="w", pady=(0, 10))
+
+        fila_btns = ctk.CTkFrame(lado_izq, fg_color="transparent")
+        fila_btns.pack(fill="x")
+
+        for clave in ("pequena", "normal", "mediana", "grande"):
+            info = OPCIONES_FUENTE[clave]
+            btn = ctk.CTkButton(
+                fila_btns,
+                text=info["etiqueta"],
+                width=126,
+                height=42,
+                corner_radius=10,
+                border_width=2,
+                font=("Arial", 15, "bold"),
+                command=lambda c=clave: self._seleccionar_fuente(c)
+            )
+            btn._ignorar_escala_fuente = True
+            btn.pack(side="left", padx=(0, 10))
+            self._botones_fuente[clave] = btn
+
+        btn_reset = ctk.CTkButton(
+            fila_btns,
+            text=" Restablecer",
+            image=obtener_icono("refresh", "#1E293B", 16),
+            compound="left",
+            width=138,
+            height=42,
+            corner_radius=10,
+            fg_color="#EEF4F0",
+            hover_color="#DCE7DF",
+            text_color="#1E293B",
+            border_width=1.5,
+            border_color="#B8CEBE",
+            font=("Arial", 14, "bold"),
+            command=lambda: self._seleccionar_fuente("normal")
+        )
+        btn_reset._ignorar_escala_fuente = True
+        btn_reset.pack(side="left", padx=(6, 0))
+
+        # Caja de vista previa fija (no altera la estructura al cambiar la fuente)
+        preview = ctk.CTkFrame(
+            cuerpo,
+            fg_color="#F8FAFC",
+            border_width=1.5,
+            border_color="#CBD5E1",
+            corner_radius=10,
+            width=360,
+            height=96
+        )
+        preview.pack(side="right", fill="y")
+        preview.pack_propagate(False)
+
+        ctk.CTkLabel(
+            preview,
+            text="Vista previa de lectura",
+            font=("Arial", 15, "bold"),
+            text_color="#214328"
+        ).pack(anchor="w", padx=14, pady=(10, 2))
+
+        ctk.CTkLabel(
+            preview,
+            text="Cliente: Juan Pérez  |  Pedido #AG-1042",
+            font=("Arial", 13),
+            text_color="#334155"
+        ).pack(anchor="w", padx=14, pady=(0, 2))
+
+        ctk.CTkLabel(
+            preview,
+            text="Tabla: 45.0 L  •  ENTREGADO  •  $895.50",
+            font=("Arial", 13, "bold"),
+            text_color="#1E293B"
+        ).pack(anchor="w", padx=14, pady=(0, 8))
+
+        self._refrescar_selector_fuente()
+
+    def _seleccionar_fuente(self, clave):
+        self.controller.cambiar_tamano_fuente(clave)
+        self._refrescar_selector_fuente()
+
+    def _refrescar_selector_fuente(self):
+        actual = obtener_clave_fuente()
+        info = OPCIONES_FUENTE[actual]
+        self.lbl_estado_fuente.configure(text=f"Tamaño actual: {info['etiqueta']} — {info['descripcion']}")
+        for clave, btn in self._botones_fuente.items():
+            if clave == actual:
+                btn.configure(
+                    fg_color="#214328",
+                    text_color="#FFFFFF",
+                    border_color="#214328",
+                    hover_color="#18321E"
+                )
+            else:
+                btn.configure(
+                    fg_color="#FFFFFF",
+                    text_color="#214328",
+                    border_color="#214328",
+                    hover_color="#EEF4F0"
+                )
 
     def _alternar_token(self):
         self._mostrar_token = not self._mostrar_token
-        self.btn_ver_token.configure(text="🙈 Ocultar token" if self._mostrar_token else "👁️ Mostrar token")
+        if self._mostrar_token:
+            self.btn_ver_token.configure(text=" Ocultar token", image=obtener_icono("eye_off", "#1E293B", 16))
+        else:
+            self.btn_ver_token.configure(text=" Mostrar token", image=obtener_icono("eye", "#1E293B", 16))
         self._refrescar_tarjeta_wa()
 
     def _refrescar_tarjeta_wa(self):
@@ -801,5 +989,6 @@ class AjustesView(ctk.CTkFrame):
     def tkraise(self, *args, **kwargs):
         super().tkraise(*args, **kwargs)
         if self.controller.admin_actual:
-            self.lbl_admin.configure(text=f"👤 {self.controller.admin_actual}")
+            self.lbl_admin.configure(text=f"  {self.controller.admin_actual}")
         self._actualizar_datos_pantalla()
+        self._refrescar_selector_fuente()

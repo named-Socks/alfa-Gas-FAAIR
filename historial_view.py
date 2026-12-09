@@ -3,6 +3,7 @@ import customtkinter as ctk
 from tkinter import ttk, messagebox
 from PIL import Image
 from database import formatear_fecha, texto_a_fecha, armar_direccion, SelectorFecha, ComboBuscable, TooltipTabla
+from iconos import obtener_icono
 from excepciones import ValidacionError
 
 
@@ -29,14 +30,18 @@ class HistorialView(ctk.CTkFrame):
         else:
             ctk.CTkLabel(
                 header,
-                text="🔥 ALFA GAS      Historial de ventas",
+                image=obtener_icono("flame", "#F5B041", 28),
+                text="  ALFA GAS      Historial de ventas",
+                compound="left",
                 font=("Arial", 28, "bold"),
                 text_color="#FFFFFF"
             ).pack(side="left", padx=35, pady=22)
 
         ctk.CTkButton(
             header,
-            text="Salir 🚪",
+            text="Salir ",
+            image=obtener_icono("logout", "#C0392B", 20),
+            compound="right",
             fg_color="#FFFFFF",
             text_color="#C0392B",
             border_width=2,
@@ -51,7 +56,9 @@ class HistorialView(ctk.CTkFrame):
 
         ctk.CTkButton(
             header,
-            text="Menú 🏠",
+            text="Menú ",
+            image=obtener_icono("home", "#214328", 20),
+            compound="right",
             fg_color="#F8F9FA",
             text_color="#214328",
             hover_color="#E2E6EA",
@@ -64,6 +71,8 @@ class HistorialView(ctk.CTkFrame):
 
         self.lbl_admin = ctk.CTkLabel(
             header,
+            image=obtener_icono("user", "#FFFFFF", 20),
+            compound="left",
             text="",
             font=("Arial", 22, "bold"),
             text_color="#FFFFFF"
@@ -127,8 +136,10 @@ class HistorialView(ctk.CTkFrame):
 
         ctk.CTkButton(
             top_frame,
-            text="🔄 Limpiar",
-            width=110,
+            text=" Limpiar",
+            image=obtener_icono("refresh", "#1E293B", 18),
+            compound="left",
+            width=116,
             height=44,
             fg_color="#F5CBA7",
             hover_color="#F0B27A",
@@ -140,7 +151,7 @@ class HistorialView(ctk.CTkFrame):
 
         self.entry_busqueda = ctk.CTkEntry(
             top_frame,
-            placeholder_text="🔍 Buscar folio o cliente...",
+            placeholder_text="Buscar folio o cliente...",
             width=265,
             height=44,
             font=("Arial", 16),
@@ -290,5 +301,5 @@ class HistorialView(ctk.CTkFrame):
     def tkraise(self, *args, **kwargs):
         super().tkraise(*args, **kwargs)
         if self.controller.admin_actual:
-            self.lbl_admin.configure(text=f"👤 {self.controller.admin_actual}")
+            self.lbl_admin.configure(text=f"  {self.controller.admin_actual}")
         self.cargar_datos()

@@ -3,6 +3,7 @@ import customtkinter as ctk
 from tkinter import ttk, messagebox
 from PIL import Image
 from database import ComboBuscable, TooltipTabla, centrar_modal
+from iconos import obtener_icono
 from excepciones import ValidacionError
 from validaciones import (
     validar_contrasena,
@@ -47,7 +48,9 @@ class ModalEditarAdministrador(ctk.CTkToplevel):
         header.pack_propagate(False)
         ctk.CTkLabel(
             header,
-            text="➕ Nuevo administrador" if self._es_nuevo else f"✏️ Editar administrador #{datos_admin['id_adm']}",
+            image=obtener_icono("plus" if self._es_nuevo else "edit", "#FFFFFF", 22),
+            text="  Nuevo administrador" if self._es_nuevo else f"  Editar administrador #{datos_admin['id_adm']}",
+            compound="left",
             font=("Arial", 22, "bold"),
             text_color="#FFFFFF"
         ).pack(side="left", padx=24)
@@ -141,7 +144,9 @@ class ModalEditarAdministrador(ctk.CTkToplevel):
                 badge.pack_propagate(False)
                 ctk.CTkLabel(
                     badge,
-                    text="🔒 Activo (cuenta protegida — no se puede desactivar ni reducir rol)",
+                    image=obtener_icono("lock", "#214328", 17),
+                    text="  Activo (cuenta protegida — no se puede desactivar ni reducir rol)",
+                    compound="left",
                     font=("Arial", 14, "bold"),
                     text_color="#214328",
                     anchor="w"
@@ -205,7 +210,8 @@ class ModalEditarAdministrador(ctk.CTkToplevel):
 
         btn_ojo = ctk.CTkButton(
             fila,
-            text="👁️",
+            text="",
+            image=obtener_icono("eye", "#1E293B", 20),
             width=44,
             height=44,
             font=("Arial", 16),
@@ -221,10 +227,10 @@ class ModalEditarAdministrador(ctk.CTkToplevel):
     def _alternar_visibilidad(self, entry, boton):
         if entry.cget("show") == "•":
             entry.configure(show="")
-            boton.configure(fg_color="#D5E8D4")
+            boton.configure(fg_color="#D5E8D4", image=obtener_icono("eye_off", "#214328", 20))
         else:
             entry.configure(show="•")
-            boton.configure(fg_color="#E9ECEF")
+            boton.configure(fg_color="#E9ECEF", image=obtener_icono("eye", "#1E293B", 20))
 
     def _cargar_sucursales_y_datos(self):
         sucursales = self.db.obtener_sucursales()
@@ -366,14 +372,18 @@ class AdministradoresView(ctk.CTkFrame):
         else:
             ctk.CTkLabel(
                 header,
-                text="🔥 ALFA GAS      Administradores",
+                image=obtener_icono("flame", "#F5B041", 28),
+                text="  ALFA GAS      Administradores",
+                compound="left",
                 font=("Arial", 28, "bold"),
                 text_color="#FFFFFF"
             ).pack(side="left", padx=35, pady=22)
 
         ctk.CTkButton(
             header,
-            text="Salir 🚪",
+            text="Salir ",
+            image=obtener_icono("logout", "#C0392B", 20),
+            compound="right",
             fg_color="#FFFFFF",
             text_color="#C0392B",
             border_width=2,
@@ -388,7 +398,9 @@ class AdministradoresView(ctk.CTkFrame):
 
         ctk.CTkButton(
             header,
-            text="Menú 🏠",
+            text="Menú ",
+            image=obtener_icono("home", "#214328", 20),
+            compound="right",
             fg_color="#F8F9FA",
             text_color="#214328",
             hover_color="#E2E6EA",
@@ -401,7 +413,9 @@ class AdministradoresView(ctk.CTkFrame):
 
         ctk.CTkButton(
             header,
-            text="⚙️ Ajustes",
+            text=" Ajustes",
+            image=obtener_icono("settings", "#214328", 20),
+            compound="left",
             fg_color="#F8F9FA",
             text_color="#214328",
             hover_color="#E2E6EA",
@@ -414,6 +428,8 @@ class AdministradoresView(ctk.CTkFrame):
 
         self.lbl_admin = ctk.CTkLabel(
             header,
+            image=obtener_icono("user", "#FFFFFF", 20),
+            compound="left",
             text="",
             font=("Arial", 22, "bold"),
             text_color="#FFFFFF"
@@ -469,7 +485,7 @@ class AdministradoresView(ctk.CTkFrame):
 
         self.entry_buscar = ctk.CTkEntry(
             fila_filtros,
-            placeholder_text="🔍 Buscar por nombre, usuario, teléfono o correo...",
+            placeholder_text="Buscar por nombre, usuario, teléfono o correo...",
             height=44,
             font=("Arial", 15),
             fg_color="#FFFFFF",
@@ -483,8 +499,10 @@ class AdministradoresView(ctk.CTkFrame):
 
         ctk.CTkButton(
             fila_filtros,
-            text="🔄 Limpiar",
-            width=115,
+            text=" Limpiar",
+            image=obtener_icono("refresh", "#1E293B", 18),
+            compound="left",
+            width=118,
             height=44,
             fg_color="#F5CBA7",
             hover_color="#F0B27A",
@@ -508,8 +526,10 @@ class AdministradoresView(ctk.CTkFrame):
 
         ctk.CTkButton(
             fila_acciones,
-            text="➕ Nuevo administrador",
-            width=205,
+            text=" Nuevo administrador",
+            image=obtener_icono("plus", "#FFFFFF", 18),
+            compound="left",
+            width=215,
             height=44,
             fg_color="#214328",
             hover_color="#18321E",
@@ -521,7 +541,9 @@ class AdministradoresView(ctk.CTkFrame):
 
         ctk.CTkButton(
             fila_acciones,
-            text="✏️ Editar",
+            text=" Editar",
+            image=obtener_icono("edit", "#FFFFFF", 18),
+            compound="left",
             width=125,
             height=44,
             fg_color="#1E40AF",
@@ -534,7 +556,9 @@ class AdministradoresView(ctk.CTkFrame):
 
         self.btn_estatus = ctk.CTkButton(
             fila_acciones,
-            text="⛔ Desactivar",
+            text=" Desactivar",
+            image=obtener_icono("ban", "#FFFFFF", 18),
+            compound="left",
             width=155,
             height=44,
             fg_color="#991B1B",
@@ -621,7 +645,8 @@ class AdministradoresView(ctk.CTkFrame):
         sel = self.tabla.selection()
         if not sel:
             self.btn_estatus.configure(
-                text="⛔ Desactivar",
+                text=" Desactivar",
+                image=obtener_icono("ban", "#FFFFFF", 18),
                 fg_color="#991B1B",
                 hover_color="#7F1D1D"
             )
@@ -632,13 +657,15 @@ class AdministradoresView(ctk.CTkFrame):
             return
         if int(fila.get("activo_adm", 1)) == 1:
             self.btn_estatus.configure(
-                text="⛔ Desactivar",
+                text=" Desactivar",
+                image=obtener_icono("ban", "#FFFFFF", 18),
                 fg_color="#991B1B",
                 hover_color="#7F1D1D"
             )
         else:
             self.btn_estatus.configure(
-                text="✅ Activar",
+                text=" Activar",
+                image=obtener_icono("check", "#FFFFFF", 18),
                 fg_color="#1E7E34",
                 hover_color="#145A23"
             )
@@ -743,7 +770,7 @@ class AdministradoresView(ctk.CTkFrame):
     def _tras_guardar_admin(self, nombre_propio_actualizado=None):
         if nombre_propio_actualizado:
             self.controller.admin_actual = nombre_propio_actualizado
-            self.lbl_admin.configure(text=f"👤 {nombre_propio_actualizado}")
+            self.lbl_admin.configure(text=f"  {nombre_propio_actualizado}")
         self._cargar_filtro_sucursales()
         self.cargar_datos()
 
@@ -812,7 +839,7 @@ class AdministradoresView(ctk.CTkFrame):
                     f["numero_adm"] or "—",
                     f["correo_adm"] or "—",
                     "● Activo" if es_activo else "○ Inactivo",
-                    "✏️ Editar",
+                    "Editar",
                 )
             )
 
@@ -836,6 +863,6 @@ class AdministradoresView(ctk.CTkFrame):
         self._id_adm_sesion = info["id_adm"] if info else None
 
         if self.controller.admin_actual:
-            self.lbl_admin.configure(text=f"👤 {self.controller.admin_actual}")
+            self.lbl_admin.configure(text=f"  {self.controller.admin_actual}")
         self._cargar_filtro_sucursales()
         self.cargar_datos()

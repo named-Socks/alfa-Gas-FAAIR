@@ -3,6 +3,7 @@ import customtkinter as ctk
 from tkinter import ttk, messagebox
 from PIL import Image
 from database import formatear_fecha, armar_direccion, ComboBuscable, TooltipTabla, centrar_modal
+from iconos import obtener_icono
 from excepciones import ValidacionError
 from validaciones import (
     validar_calle,
@@ -43,7 +44,9 @@ class ModalEditarCliente(ctk.CTkToplevel):
 
         ctk.CTkLabel(
             header,
-            text="➕  Registrar nuevo cliente" if self._es_nuevo else f"✏️  Editar cliente #{datos_cliente['id_cliente']}",
+            image=obtener_icono("plus" if self._es_nuevo else "edit", "#FFFFFF", 22),
+            text="  Registrar nuevo cliente" if self._es_nuevo else f"  Editar cliente #{datos_cliente['id_cliente']}",
+            compound="left",
             font=("Arial", 22, "bold"),
             text_color="#FFFFFF"
         ).pack(side="left", padx=24)
@@ -443,14 +446,18 @@ class ClientesView(ctk.CTkFrame):
         else:
             ctk.CTkLabel(
                 header,
-                text="🔥 ALFA GAS      Clientes y predicciones",
+                image=obtener_icono("flame", "#F5B041", 28),
+                text="  ALFA GAS      Clientes y predicciones",
+                compound="left",
                 font=("Arial", 28, "bold"),
                 text_color="#FFFFFF"
             ).pack(side="left", padx=35, pady=22)
 
         ctk.CTkButton(
             header,
-            text="Salir 🚪",
+            text="Salir ",
+            image=obtener_icono("logout", "#C0392B", 20),
+            compound="right",
             fg_color="#FFFFFF",
             text_color="#C0392B",
             border_width=2,
@@ -465,7 +472,9 @@ class ClientesView(ctk.CTkFrame):
 
         ctk.CTkButton(
             header,
-            text="Menú 🏠",
+            text="Menú ",
+            image=obtener_icono("home", "#214328", 20),
+            compound="right",
             fg_color="#F8F9FA",
             text_color="#214328",
             hover_color="#E2E6EA",
@@ -478,6 +487,8 @@ class ClientesView(ctk.CTkFrame):
 
         self.lbl_admin = ctk.CTkLabel(
             header,
+            image=obtener_icono("user", "#FFFFFF", 20),
+            compound="left",
             text="",
             font=("Arial", 22, "bold"),
             text_color="#FFFFFF"
@@ -578,7 +589,7 @@ class ClientesView(ctk.CTkFrame):
 
         self.entry_buscar = ctk.CTkEntry(
             fila2,
-            placeholder_text="🔍 Buscar nombre o teléfono...",
+            placeholder_text="Buscar nombre o teléfono...",
             height=44,
             font=("Arial", 16),
             fg_color="#FFFFFF",
@@ -592,8 +603,10 @@ class ClientesView(ctk.CTkFrame):
 
         ctk.CTkButton(
             fila2,
-            text="🔄 Limpiar",
-            width=110,
+            text=" Limpiar",
+            image=obtener_icono("refresh", "#1E293B", 18),
+            compound="left",
+            width=116,
             height=44,
             fg_color="#F5CBA7",
             hover_color="#F0B27A",
@@ -605,8 +618,10 @@ class ClientesView(ctk.CTkFrame):
 
         ctk.CTkButton(
             fila2,
-            text="➕ Nuevo cliente",
-            width=165,
+            text=" Nuevo cliente",
+            image=obtener_icono("plus", "#FFFFFF", 18),
+            compound="left",
+            width=170,
             height=44,
             fg_color="#214328",
             hover_color="#18321E",
@@ -912,13 +927,13 @@ class ClientesView(ctk.CTkFrame):
                     formatear_fecha(f["fecha_ultimo_ped"]),
                     formatear_fecha(f["fecha_estimada_agotamiento"]),
                     f["estado_cliente"],
-                    "✏️ Editar",
+                    "Editar",
                 ),
             )
 
     def tkraise(self, *args, **kwargs):
         super().tkraise(*args, **kwargs)
         if self.controller.admin_actual:
-            self.lbl_admin.configure(text=f"👤 {self.controller.admin_actual}")
+            self.lbl_admin.configure(text=f"  {self.controller.admin_actual}")
         self._cargar_filtros_zona()
         self.cargar_datos()
