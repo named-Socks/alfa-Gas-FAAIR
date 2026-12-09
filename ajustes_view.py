@@ -611,14 +611,26 @@ class AjustesView(ctk.CTkFrame):
             text_color="#1E293B",
             justify="center"
         )
-        self.lbl_usuario_seg.pack(pady=(30, 15))
+        self.lbl_usuario_seg.pack(pady=(22, 10))
+
+        self.btn_gestionar_admins = ctk.CTkButton(
+            card_seg,
+            text="👥 Gestionar administradores",
+            fg_color="#214328",
+            text_color="#FFFFFF",
+            hover_color="#18321E",
+            font=("Arial", 16, "bold"),
+            height=44,
+            corner_radius=10,
+            command=lambda: self.controller.mostrar_pantalla("administradores")
+        )
 
         self.btn_nuevo_admin = ctk.CTkButton(
             card_seg,
             text="➕ Nuevo administrador",
-            fg_color="#214328",
+            fg_color="#2E5E38",
             text_color="#FFFFFF",
-            hover_color="#18321E",
+            hover_color="#214328",
             font=("Arial", 16, "bold"),
             height=44,
             corner_radius=10,
@@ -677,7 +689,7 @@ class AjustesView(ctk.CTkFrame):
             border_width=1.5,
             border_color="#CBD5E1",
             corner_radius=14,
-            height=380
+            height=400
         )
         card.grid(row=0, column=columna, padx=18, pady=20, sticky="nsew")
         card.grid_propagate(False)
@@ -743,10 +755,11 @@ class AjustesView(ctk.CTkFrame):
 
         self.lbl_usuario_seg.configure(text=f"Usuario: {usuario_mostrar}\n\nRol: {rol_txt}")
 
+        self.btn_nuevo_admin.pack_forget()
+        self.btn_gestionar_admins.pack_forget()
         if es_general:
             self.btn_nuevo_admin.pack(side="bottom", pady=(0, 10), padx=24, fill="x")
-        else:
-            self.btn_nuevo_admin.pack_forget()
+            self.btn_gestionar_admins.pack(side="bottom", pady=(0, 10), padx=24, fill="x")
 
         fecha_respaldo = self.controller.db.obtener_fecha_ultimo_respaldo()
         self.lbl_ultimo_respaldo.configure(

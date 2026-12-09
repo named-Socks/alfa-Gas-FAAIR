@@ -991,8 +991,26 @@ class BaseDatosLocal:
     def obtener_sucursales(self):
         """Lista las sucursales activas registradas."""
         return self.consultar(
-            "SELECT id_sucursal, nombre_sucursal FROM sucursal WHERE activo_sucursal = 1 ORDER BY id_sucursal ASC"
+            "SELECT id_sucursal, nombre_sucursal FROM sucursal WHERE activa_sucursal = 1 ORDER BY id_sucursal ASC"
         )
+
+    def obtener_administradores(self):
+        """Lista todos los administradores con su sucursal asignada (activos e inactivos)."""
+        query = """
+            SELECT
+                a.id_adm,
+                a.id_sucursal,
+                s.nombre_sucursal,
+                a.nombre_adm,
+                a.correo_adm,
+                a.numero_adm,
+                a.nombre_usuario_adm,
+                a.activo_adm
+            FROM administrador a
+            LEFT JOIN sucursal s ON s.id_sucursal = a.id_sucursal
+            ORDER BY a.id_adm ASC
+        """
+        return self.consultar(query)
 
     def crear_administrador(self, nombre_completo, nombre_usuario, telefono, correo, contrasena, id_sucursal):
         """Crea un nuevo administrador con contraseña encriptada en bcrypt."""
@@ -1015,6 +1033,21 @@ class BaseDatosLocal:
             if cursor.fetchone():
                 raise ValidacionError(f"El usuario '{nombre_usuario}' ya existe.")
 
+            cursor.execute(
+                "SELECT id_adm FROM administrador WHERE numero_adm = %s LIMIT 1",
+                (telefono,)
+            )
+            if cursor.fetchone():
+                raise ValidacionError(f"El teléfono '{telefono}' ya está registrado en otro administrador.")
+
+            if correo:
+                cursor.execute(
+                    "SELECT id_adm FROM administrador WHERE correo_adm = %s LIMIT 1",
+                    (correo,)
+                )
+                if cursor.fetchone():
+                    raise ValidacionError(f"El correo '{correo}' ya está registrado en otro administrador.")
+
             hash_pass = bcrypt.hashpw(
                 contrasena.encode("utf-8"),
                 bcrypt.gensalt()
@@ -1023,7 +1056,7 @@ class BaseDatosLocal:
             cursor.execute(
                 """
                 INSERT INTO administrador (
-                    nombre_adm, nombre_usuario_adm, telefono_adm,
+                    nombre_adm, nombre_usuario_adm, numero_adm,
                     correo_adm, password, id_sucursal, activo_adm
                 )
                 VALUES (%s, %s, %s, %s, %s, %s, 1)
@@ -1038,6 +1071,184 @@ class BaseDatosLocal:
             if conexion:
                 conexion.rollback()
             return False, f"Error al registrar administrador en MySQL: {e}"
+        finally:
+            if cursor:
+                cursor.close()
+            if conexion:
+                conexion.close()
+
+    def actualizar_administrador(
+        self,
+        id_adm,
+        nombre_completo,
+        nombre_usuario,
+        telefono,
+        correo,
+        id_sucursal,
+        activo_adm,
+        nueva_contrasena=None,
+        id_adm_sesion=None,
+    ):
+        """Actualiza los datos, sucursal/rol, estatus y opcionalmente contraseña de un administrador."""
+        conexion = None
+        cursor = None
+        try:
+            nombre_completo = validar_nombre_persona(nombre_completo, campo="nombre completo")
+            nombre_usuario = validar_nombre_usuario(nombre_usuario)
+            telefono = validar_telefono_10_digitos(telefono, campo="teléfono")
+            correo = validar_correo(correo, obligatorio=False)
+            activo_val = 1 if int(activo_adm) == 1 else 0
+
+            pass_limpia = (nueva_contrasena or "")
+            if pass_limpia:
+                pass_limpia = validar_contrasena(pass_limpia, campo="nueva contraseña")
+
+            if id_adm == 1 and activo_val == 0:
+                raise ValidacionError("No se puede desactivar la cuenta del Administrador General principal.")
+            if id_adm == 1 and id_sucursal is not None:
+                raise ValidacionError("El Administrador General principal debe mantener acceso a todas las sucursales.")
+            if id_adm_sesion is not None and id_adm == id_adm_sesion:
+                if activo_val == 0:
+                    raise ValidacionError("No puedes desactivar tu propia cuenta mientras tienes la sesión iniciada.")
+                if id_sucursal is not None:
+                    raise ValidacionError(
+                        "No puedes cambiar tu propio rol a Administrador de Sucursal desde tu sesión actual."
+                    )
+
+            conexion = self.conectar(lanzar_error=True)
+            cursor = conexion.cursor(dictionary=True)
+
+            cursor.execute("SELECT id_adm FROM administrador WHERE id_adm = %s LIMIT 1", (id_adm,))
+            if not cursor.fetchone():
+                raise ValidacionError("No se encontró el administrador seleccionado en la base de datos.")
+
+            cursor.execute(
+                "SELECT id_adm FROM administrador WHERE nombre_usuario_adm = %s AND id_adm <> %s LIMIT 1",
+                (nombre_usuario, id_adm)
+            )
+            if cursor.fetchone():
+                raise ValidacionError(f"El usuario '{nombre_usuario}' ya está en uso por otro administrador.")
+
+            cursor.execute(
+                "SELECT id_adm FROM administrador WHERE numero_adm = %s AND id_adm <> %s LIMIT 1",
+                (telefono, id_adm)
+            )
+            if cursor.fetchone():
+                raise ValidacionError(f"El teléfono '{telefono}' ya está registrado en otro administrador.")
+
+            if correo:
+                cursor.execute(
+                    "SELECT id_adm FROM administrador WHERE correo_adm = %s AND id_adm <> %s LIMIT 1",
+                    (correo, id_adm)
+                )
+                if cursor.fetchone():
+                    raise ValidacionError(f"El correo '{correo}' ya está registrado en otro administrador.")
+
+            if pass_limpia:
+                hash_pass = bcrypt.hashpw(
+                    pass_limpia.encode("utf-8"),
+                    bcrypt.gensalt()
+                ).decode("utf-8")
+                cursor.execute(
+                    """
+                    UPDATE administrador
+                    SET nombre_adm = %s,
+                        nombre_usuario_adm = %s,
+                        numero_adm = %s,
+                        correo_adm = %s,
+                        id_sucursal = %s,
+                        activo_adm = %s,
+                        password = %s
+                    WHERE id_adm = %s
+                    """,
+                    (
+                        nombre_completo,
+                        nombre_usuario,
+                        telefono,
+                        correo or None,
+                        id_sucursal,
+                        activo_val,
+                        hash_pass,
+                        id_adm,
+                    )
+                )
+            else:
+                cursor.execute(
+                    """
+                    UPDATE administrador
+                    SET nombre_adm = %s,
+                        nombre_usuario_adm = %s,
+                        numero_adm = %s,
+                        correo_adm = %s,
+                        id_sucursal = %s,
+                        activo_adm = %s
+                    WHERE id_adm = %s
+                    """,
+                    (
+                        nombre_completo,
+                        nombre_usuario,
+                        telefono,
+                        correo or None,
+                        id_sucursal,
+                        activo_val,
+                        id_adm,
+                    )
+                )
+
+            conexion.commit()
+            return True, f"Los datos del administrador '{nombre_usuario}' se actualizaron correctamente."
+        except AlfaGasError as e:
+            return False, str(e)
+        except Error as e:
+            if conexion:
+                conexion.rollback()
+            return False, f"Error al actualizar administrador en MySQL: {e}"
+        finally:
+            if cursor:
+                cursor.close()
+            if conexion:
+                conexion.close()
+
+    def cambiar_estatus_administrador(self, id_adm, nuevo_activo, id_adm_sesion=None):
+        """Activa o desactiva la cuenta de un administrador existente."""
+        conexion = None
+        cursor = None
+        try:
+            activo_val = 1 if int(nuevo_activo) == 1 else 0
+
+            if id_adm == 1 and activo_val == 0:
+                raise ValidacionError("No se puede desactivar la cuenta del Administrador General principal.")
+            if id_adm_sesion is not None and id_adm == id_adm_sesion and activo_val == 0:
+                raise ValidacionError("No puedes desactivar tu propia cuenta mientras tienes la sesión iniciada.")
+
+            conexion = self.conectar(lanzar_error=True)
+            cursor = conexion.cursor(dictionary=True)
+
+            cursor.execute(
+                "SELECT id_adm, nombre_usuario_adm, activo_adm FROM administrador WHERE id_adm = %s LIMIT 1",
+                (id_adm,)
+            )
+            admin = cursor.fetchone()
+            if not admin:
+                raise ValidacionError("No se encontró el administrador seleccionado.")
+
+            if int(admin["activo_adm"]) == activo_val:
+                estado_txt = "activo" if activo_val == 1 else "inactivo"
+                return True, f"El administrador '{admin['nombre_usuario_adm']}' ya se encuentra {estado_txt}."
+
+            cursor.execute(
+                "UPDATE administrador SET activo_adm = %s WHERE id_adm = %s",
+                (activo_val, id_adm)
+            )
+            conexion.commit()
+            accion = "activó" if activo_val == 1 else "desactivó"
+            return True, f"Se {accion} la cuenta del administrador '{admin['nombre_usuario_adm']}'."
+        except AlfaGasError as e:
+            return False, str(e)
+        except Error as e:
+            if conexion:
+                conexion.rollback()
+            return False, f"Error al cambiar estatus del administrador en MySQL: {e}"
         finally:
             if cursor:
                 cursor.close()

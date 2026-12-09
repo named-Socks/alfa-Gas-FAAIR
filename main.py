@@ -10,6 +10,7 @@ from historial_view import HistorialView
 from reportes_view import ReportesView
 from productos_view import ProductosView
 from ajustes_view import AjustesView
+from administradores_view import AdministradoresView
 from webhook_whatsapp import iniciar_webhook_en_segundo_plano
 
 ctk.set_appearance_mode("Light")
@@ -105,7 +106,8 @@ class AlfaGasApp(ctk.CTk):
             "historial": HistorialView,
             "reportes": ReportesView,
             "productos": ProductosView,
-            "ajustes": AjustesView
+            "ajustes": AjustesView,
+            "administradores": AdministradoresView
         }
         for nombre, ClaseVista in clases_vistas.items():
             vista = ClaseVista(parent=self.contenedor, controller=self)
