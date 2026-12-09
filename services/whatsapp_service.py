@@ -2,15 +2,16 @@ import os
 import json
 import re
 import requests
-from excepciones import ValidacionError, WhatsAppConfigError
+from core.excepciones import ValidacionError, WhatsAppConfigError
+from core.paths import CONFIG_DIR, WHATSAPP_CONFIG_PATH
 
 
 class WhatsAppService:
     """Servicio POO para enviar mensajes mediante WhatsApp Cloud API (Meta)."""
 
     def __init__(self):
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        self.ruta_config = os.path.join(base_dir, "whatsapp_config.json")
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        self.ruta_config = WHATSAPP_CONFIG_PATH
         self.config = self._cargar_o_crear_config()
 
     def _cargar_o_crear_config(self):

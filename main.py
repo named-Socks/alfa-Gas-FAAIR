@@ -1,25 +1,32 @@
+import importlib
 import customtkinter as ctk
 from tkinter import ttk
-from database import BaseDatosLocal, ComboBuscable
-from login_view import LoginView
-from menu_view import MenuView
-from clientes_view import ClientesView
-from alertas_view import AlertasView
-from pedidos_view import PedidosView
-from historial_view import HistorialView
-from reportes_view import ReportesView
-from productos_view import ProductosView
-from ajustes_view import AjustesView
-from administradores_view import AdministradoresView
-from webhook_whatsapp import iniciar_webhook_en_segundo_plano
-from config_ui import (
+from core.database import BaseDatosLocal
+from ui.widgets import ComboBuscable
+from ui.config_ui import (
+    aplicar_fuente_en_arbol,
     aplicar_fuente_global,
     cargar_config_ui,
     obtener_delta_fuente,
 )
+from services.webhook_whatsapp import iniciar_webhook_en_segundo_plano
 
 ctk.set_appearance_mode("Light")
 ctk.set_default_color_theme("green")
+
+# Registro de vistas con carga diferida (lazy loading) para arranque instantáneo
+_REGISTRO_VISTAS = {
+    "login": ("views.login_view", "LoginView"),
+    "menu": ("views.menu_view", "MenuView"),
+    "clientes": ("views.clientes_view", "ClientesView"),
+    "alertas": ("views.alertas_view", "AlertasView"),
+    "pedidos": ("views.pedidos_view", "PedidosView"),
+    "historial": ("views.historial_view", "HistorialView"),
+    "reportes": ("views.reportes_view", "ReportesView"),
+    "productos": ("views.productos_view", "ProductosView"),
+    "ajustes": ("views.ajustes_view", "AjustesView"),
+    "administradores": ("views.administradores_view", "AdministradoresView"),
+}
 
 
 class AlfaGasApp(ctk.CTk):
@@ -46,10 +53,11 @@ class AlfaGasApp(ctk.CTk):
 
         self.contenedor = ctk.CTkFrame(self, fg_color="transparent")
         self.contenedor.pack(fill="both", expand=True)
+        self.contenedor.grid_rowconfigure(0, weight=1)
+        self.contenedor.grid_columnconfigure(0, weight=1)
 
         self.vistas = {}
-        self.registrar_vistas()
-        aplicar_fuente_global(self)
+        self._vista_actual = None
         self.mostrar_pantalla("login")
 
     def cambiar_tamano_fuente(self, clave):
@@ -85,7 +93,7 @@ class AlfaGasApp(ctk.CTk):
         )
         style.map("Treeview.Heading", background=[("active", "#18321E")])
 
-        # Aplica negrita automáticamente al renglón seleccionado en todas las tablas
+        # Aplica negrita automáticamente al renglón seleccionado en todas las tablas (O(1))
         self.bind_class("Treeview", "<<TreeviewSelect>>", self._al_seleccionar_fila_tabla, add="+")
 
     def _al_seleccionar_fila_tabla(self, event):
@@ -94,54 +102,61 @@ class AlfaGasApp(ctk.CTk):
             return
 
         tam_tabla = max(10, 13 + obtener_delta_fuente())
-        tree.tag_configure("fila_seleccionada", font=("Arial", tam_tabla, "bold"))
-        seleccionados = set(tree.selection())
+        if getattr(tree, "_tam_tag_sel", None) != tam_tabla:
+            tree.tag_configure("fila_seleccionada", font=("Arial", tam_tabla, "bold"))
+            tree._tam_tag_sel = tam_tabla
 
-        def actualizar_nodos(padre=""):
-            for item in tree.get_children(padre):
+        seleccionados = set(tree.selection())
+        previos = getattr(tree, "_seleccion_previa", set())
+
+        for item in previos - seleccionados:
+            if tree.exists(item):
+                tags = [t for t in tree.item(item, "tags") if t != "fila_seleccionada"]
+                tree.item(item, tags=tags)
+
+        for item in seleccionados - previos:
+            if tree.exists(item):
                 tags = list(tree.item(item, "tags"))
-                tiene_tag = "fila_seleccionada" in tags
-                if item in seleccionados and not tiene_tag:
+                if "fila_seleccionada" not in tags:
                     tags.append("fila_seleccionada")
                     tree.item(item, tags=tags)
-                elif item not in seleccionados and tiene_tag:
-                    tags.remove("fila_seleccionada")
-                    tree.item(item, tags=tags)
-                actualizar_nodos(item)
 
-        actualizar_nodos()
+        tree._seleccion_previa = seleccionados
 
-    def registrar_vistas(self):
-        clases_vistas = {
-            "login": LoginView,
-            "menu": MenuView,
-            "clientes": ClientesView,
-            "alertas": AlertasView,
-            "pedidos": PedidosView,
-            "historial": HistorialView,
-            "reportes": ReportesView,
-            "productos": ProductosView,
-            "ajustes": AjustesView,
-            "administradores": AdministradoresView
-        }
-        for nombre, ClaseVista in clases_vistas.items():
-            vista = ClaseVista(parent=self.contenedor, controller=self)
-            self.vistas[nombre] = vista
-            vista.grid(row=0, column=0, sticky="nsew")
-            vista.grid_remove()
+    def _obtener_o_crear_vista(self, nombre_pantalla):
+        vista = self.vistas.get(nombre_pantalla)
+        if vista is not None:
+            return vista
 
-        self.contenedor.grid_rowconfigure(0, weight=1)
-        self.contenedor.grid_columnconfigure(0, weight=1)
+        spec = _REGISTRO_VISTAS.get(nombre_pantalla)
+        if not spec:
+            return None
+
+        modulo_nombre, clase_nombre = spec
+        modulo = importlib.import_module(modulo_nombre)
+        clase_vista = getattr(modulo, clase_nombre)
+
+        vista = clase_vista(parent=self.contenedor, controller=self)
+        self.vistas[nombre_pantalla] = vista
+        vista.grid(row=0, column=0, sticky="nsew")
+        vista.grid_remove()
+
+        if obtener_delta_fuente() != 0:
+            aplicar_fuente_en_arbol(vista)
+        return vista
 
     def mostrar_pantalla(self, nombre_pantalla):
         ComboBuscable.cerrar_todos()
-        vista = self.vistas.get(nombre_pantalla)
-        if vista:
-            for nombre, otra in self.vistas.items():
-                if nombre != nombre_pantalla:
-                    otra.grid_remove()
-            vista.grid(row=0, column=0, sticky="nsew")
-            vista.tkraise()
+        vista = self._obtener_o_crear_vista(nombre_pantalla)
+        if vista is None:
+            return
+
+        if self._vista_actual is not None and self._vista_actual is not vista:
+            self._vista_actual.grid_remove()
+
+        self._vista_actual = vista
+        vista.grid(row=0, column=0, sticky="nsew")
+        vista.tkraise()
 
 
 if __name__ == "__main__":

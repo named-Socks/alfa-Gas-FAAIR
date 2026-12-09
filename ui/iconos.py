@@ -6,9 +6,11 @@ y márgenes ópticos idénticos, para garantizar uniformidad y nitidez en pantal
 """
 
 import math
+import os
 from functools import lru_cache
 from PIL import Image, ImageDraw
 import customtkinter as ctk
+from core.paths import LOGO_PATH
 
 try:
     _RESAMPLE = Image.Resampling.LANCZOS
@@ -371,3 +373,20 @@ def obtener_icono_menu(clave, tamano=82):
     """Devuelve un ícono vectorial de alta calidad para las tarjetas del menú principal."""
     img = _dibujar_icono_menu(clave)
     return ctk.CTkImage(light_image=img, dark_image=img, size=(tamano, tamano))
+
+
+@lru_cache(maxsize=1)
+def _cargar_imagen_logo():
+    if not os.path.exists(LOGO_PATH):
+        return None
+    return Image.open(LOGO_PATH).copy()
+
+
+@lru_cache(maxsize=8)
+def obtener_logo_alfa(ancho=209, alto=71):
+    """Devuelve el logo de Alfa Gas en caché compartida para evitar leer el PNG en cada vista."""
+    img = _cargar_imagen_logo()
+    if img is None:
+        return None
+    return ctk.CTkImage(light_image=img, dark_image=img, size=(ancho, alto))
+

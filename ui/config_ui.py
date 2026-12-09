@@ -8,8 +8,9 @@ import json
 import os
 from tkinter import ttk
 import customtkinter as ctk
+from core.paths import CONFIG_DIR, UI_CONFIG_PATH
 
-_RUTA_CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui_config.json")
+_RUTA_CONFIG = UI_CONFIG_PATH
 
 OPCIONES_FUENTE = {
     "pequena": {"etiqueta": "Pequeña", "delta": -2, "descripcion": "Compacta (-2 pt)"},
@@ -49,6 +50,7 @@ def guardar_config_ui(clave):
     _clave_actual = clave
     _cargado = True
     try:
+        os.makedirs(CONFIG_DIR, exist_ok=True)
         with open(_RUTA_CONFIG, "w", encoding="utf-8") as f:
             json.dump({"tamano_fuente": _clave_actual}, f, indent=2, ensure_ascii=False)
     except Exception:

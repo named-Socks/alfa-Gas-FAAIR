@@ -1,11 +1,11 @@
-import os
 import csv
 import customtkinter as ctk
 from tkinter import ttk, messagebox, filedialog
-from PIL import Image
-from database import SelectorFecha, texto_a_fecha, formatear_fecha, ComboBuscable
-from iconos import obtener_icono
-from excepciones import ValidacionError
+from core.database import texto_a_fecha, formatear_fecha
+from core.excepciones import ValidacionError
+from ui.widgets import SelectorFecha, ComboBuscable
+from ui.iconos import obtener_icono, obtener_logo_alfa
+from ui.filtros_zona import ControladorFiltrosZona
 
 
 class ReportesView(ctk.CTkFrame):
@@ -17,10 +17,8 @@ class ReportesView(ctk.CTkFrame):
         header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=88)
         header.pack(fill="x", side="top")
 
-        ruta_icono = os.path.join(os.path.dirname(os.path.abspath(__file__)), "alfaGasIcono.png")
-        if os.path.exists(ruta_icono):
-            img_icono = Image.open(ruta_icono)
-            self.icono_alfa = ctk.CTkImage(light_image=img_icono, dark_image=img_icono, size=(209, 71))
+        self.icono_alfa = obtener_logo_alfa(209, 71)
+        if self.icono_alfa is not None:
             ctk.CTkLabel(
                 header,
                 image=self.icono_alfa,
@@ -129,7 +127,6 @@ class ReportesView(ctk.CTkFrame):
             height=44,
             font=("Arial", 16),
             dropdown_font=("Arial", 15),
-            command=self._al_cambiar_estado
         )
         self.combo_estado.grid(row=0, column=0, padx=(0, 6), sticky="ew")
 
@@ -139,7 +136,6 @@ class ReportesView(ctk.CTkFrame):
             height=44,
             font=("Arial", 16),
             dropdown_font=("Arial", 15),
-            command=self._al_cambiar_municipio
         )
         self.combo_municipio.grid(row=0, column=1, padx=6, sticky="ew")
 
@@ -149,7 +145,6 @@ class ReportesView(ctk.CTkFrame):
             height=44,
             font=("Arial", 16),
             dropdown_font=("Arial", 15),
-            command=self._al_cambiar_colonia
         )
         self.combo_colonia.grid(row=0, column=2, padx=6, sticky="ew")
 
@@ -159,9 +154,17 @@ class ReportesView(ctk.CTkFrame):
             height=44,
             font=("Arial", 16),
             dropdown_font=("Arial", 15),
-            command=lambda _: self.cargar_datos()
         )
         self.combo_calle.grid(row=0, column=3, padx=(6, 0), sticky="ew")
+
+        self.filtros_zona = ControladorFiltrosZona(
+            db=self.controller.db,
+            combo_estado=self.combo_estado,
+            combo_municipio=self.combo_municipio,
+            combo_colonia=self.combo_colonia,
+            combo_calle=self.combo_calle,
+            on_change=self.cargar_datos,
+        )
 
         # Fila 2: Desde, Hasta, Origen, Filtrar, Limpiar, Exportar CSV
         fila_fechas = ctk.CTkFrame(panel_filtros, fg_color="transparent")
@@ -282,97 +285,13 @@ class ReportesView(ctk.CTkFrame):
         return lbl_val
 
     def _cargar_filtros_zona(self):
-        estados = self.controller.db.consultar(
-            "SELECT DISTINCT nombre_entidad_fede FROM entidad_federativa ORDER BY nombre_entidad_fede"
-        )
-        self.combo_estado.configure(values=["Estado: Todos"] + [e["nombre_entidad_fede"] for e in estados])
-        self._actualizar_municipios()
-        self._actualizar_colonias()
-        self._actualizar_calles()
-
-    def _al_cambiar_estado(self, _val):
-        self.combo_municipio.set("Ciudad: Todas")
-        self.combo_colonia.set("Colonia: Todas")
-        self.combo_calle.set("Calle: Todas")
-        self._actualizar_municipios()
-        self._actualizar_colonias()
-        self._actualizar_calles()
-        self.cargar_datos()
-
-    def _al_cambiar_municipio(self, _val):
-        self.combo_colonia.set("Colonia: Todas")
-        self.combo_calle.set("Calle: Todas")
-        self._actualizar_colonias()
-        self._actualizar_calles()
-        self.cargar_datos()
-
-    def _al_cambiar_colonia(self, _val):
-        self.combo_calle.set("Calle: Todas")
-        self._actualizar_calles()
-        self.cargar_datos()
-
-    def _actualizar_municipios(self):
-        est = self.combo_estado.get()
-        if est and est != "Estado: Todos":
-            filas = self.controller.db.consultar(
-                """
-                SELECT DISTINCT m.nombre_municipio
-                FROM municipio m
-                JOIN entidad_federativa ef ON ef.id_entidad_fede = m.id_entidad_fede
-                WHERE ef.nombre_entidad_fede = %s
-                ORDER BY m.nombre_municipio
-                """,
-                (est,)
-            )
-        else:
-            filas = self.controller.db.consultar("SELECT DISTINCT nombre_municipio FROM municipio ORDER BY nombre_municipio")
-        self.combo_municipio.configure(values=["Ciudad: Todas"] + [f["nombre_municipio"] for f in filas])
-
-    def _actualizar_colonias(self):
-        mun = self.combo_municipio.get()
-        if mun and mun != "Ciudad: Todas":
-            filas = self.controller.db.consultar(
-                """
-                SELECT DISTINCT col.nombre_colonia
-                FROM colonia col
-                JOIN municipio m ON m.id_municipio = col.id_municipio
-                WHERE m.nombre_municipio = %s
-                ORDER BY col.nombre_colonia
-                """,
-                (mun,)
-            )
-        else:
-            filas = self.controller.db.consultar("SELECT DISTINCT nombre_colonia FROM colonia ORDER BY nombre_colonia")
-        self.combo_colonia.configure(values=["Colonia: Todas"] + [f["nombre_colonia"] for f in filas])
-
-    def _actualizar_calles(self):
-        col = self.combo_colonia.get()
-        if col and col != "Colonia: Todas":
-            filas = self.controller.db.consultar(
-                """
-                SELECT DISTINCT d.calle
-                FROM direccion d
-                JOIN colonia c ON c.id_colonia = d.id_colonia
-                WHERE c.nombre_colonia = %s AND d.calle IS NOT NULL AND d.calle <> ''
-                ORDER BY d.calle
-                """,
-                (col,)
-            )
-        else:
-            filas = self.controller.db.consultar(
-                "SELECT DISTINCT calle FROM direccion WHERE calle IS NOT NULL AND calle <> '' ORDER BY calle"
-            )
-        self.combo_calle.configure(values=["Calle: Todas"] + [f["calle"] for f in filas])
+        self.filtros_zona.recargar()
 
     def limpiar_filtros(self):
-        self.combo_estado.set("Estado: Todos")
-        self.combo_municipio.set("Ciudad: Todas")
-        self.combo_colonia.set("Colonia: Todas")
-        self.combo_calle.set("Calle: Todas")
         self.entry_desde.limpiar()
         self.entry_hasta.limpiar()
         self.combo_origen.set("Todos los orígenes")
-        self._cargar_filtros_zona()
+        self.filtros_zona.limpiar(notificar=False)
         self.cargar_datos()
 
     def cargar_datos(self):

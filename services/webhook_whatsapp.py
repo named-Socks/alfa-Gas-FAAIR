@@ -1,8 +1,8 @@
 import threading
 import traceback
 from flask import Flask, request, jsonify
-from database import BaseDatosLocal
-from whatsapp_service import WhatsAppService
+from core.database import BaseDatosLocal
+from services.whatsapp_service import WhatsAppService
 
 
 class BotWhatsAppAlfaGas:

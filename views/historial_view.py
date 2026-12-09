@@ -1,10 +1,9 @@
-import os
 import customtkinter as ctk
 from tkinter import ttk, messagebox
-from PIL import Image
-from database import formatear_fecha, texto_a_fecha, armar_direccion, SelectorFecha, ComboBuscable, TooltipTabla
-from iconos import obtener_icono
-from excepciones import ValidacionError
+from core.database import formatear_fecha, texto_a_fecha, armar_direccion
+from core.excepciones import ValidacionError
+from ui.widgets import SelectorFecha, ComboBuscable, TooltipTabla, vincular_busqueda_con_espera
+from ui.iconos import obtener_icono, obtener_logo_alfa
 
 
 class HistorialView(ctk.CTkFrame):
@@ -15,10 +14,8 @@ class HistorialView(ctk.CTkFrame):
         header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=88)
         header.pack(fill="x", side="top")
 
-        ruta_icono = os.path.join(os.path.dirname(os.path.abspath(__file__)), "alfaGasIcono.png")
-        if os.path.exists(ruta_icono):
-            img_icono = Image.open(ruta_icono)
-            self.icono_alfa = ctk.CTkImage(light_image=img_icono, dark_image=img_icono, size=(209, 71))
+        self.icono_alfa = obtener_logo_alfa(209, 71)
+        if self.icono_alfa is not None:
             ctk.CTkLabel(
                 header,
                 image=self.icono_alfa,
@@ -162,7 +159,7 @@ class HistorialView(ctk.CTkFrame):
             corner_radius=10
         )
         self.entry_busqueda.pack(side="right", padx=(10, 16), pady=12)
-        self.entry_busqueda.bind("<KeyRelease>", lambda _: self.cargar_datos())
+        vincular_busqueda_con_espera(self.entry_busqueda, self.cargar_datos)
 
         # Tabla
         tabla_frame = ctk.CTkFrame(main_frame, fg_color="transparent")

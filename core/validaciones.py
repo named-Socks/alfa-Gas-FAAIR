@@ -2,7 +2,7 @@
 
 import math
 import re
-from excepciones import ValidacionError
+from core.excepciones import ValidacionError
 
 # ----------------------------------------------------------------------
 # Límites máximos de cantidades y montos

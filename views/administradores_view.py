@@ -1,17 +1,15 @@
-import os
 import customtkinter as ctk
 from tkinter import ttk, messagebox
-from PIL import Image
-from database import ComboBuscable, TooltipTabla, centrar_modal
-from iconos import obtener_icono
-from excepciones import ValidacionError
-from validaciones import (
+from core.excepciones import ValidacionError
+from core.validaciones import (
     validar_contrasena,
     validar_correo,
     validar_nombre_persona,
     validar_nombre_usuario,
     validar_telefono_10_digitos,
 )
+from ui.widgets import ComboBuscable, TooltipTabla, centrar_modal, vincular_busqueda_con_espera
+from ui.iconos import obtener_icono, obtener_logo_alfa
 
 
 class ModalEditarAdministrador(ctk.CTkToplevel):
@@ -357,10 +355,8 @@ class AdministradoresView(ctk.CTkFrame):
         header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=88)
         header.pack(fill="x", side="top")
 
-        ruta_icono = os.path.join(os.path.dirname(os.path.abspath(__file__)), "alfaGasIcono.png")
-        if os.path.exists(ruta_icono):
-            img_icono = Image.open(ruta_icono)
-            self.icono_alfa = ctk.CTkImage(light_image=img_icono, dark_image=img_icono, size=(209, 71))
+        self.icono_alfa = obtener_logo_alfa(209, 71)
+        if self.icono_alfa is not None:
             ctk.CTkLabel(
                 header,
                 image=self.icono_alfa,
@@ -495,7 +491,7 @@ class AdministradoresView(ctk.CTkFrame):
             corner_radius=10
         )
         self.entry_buscar.grid(row=0, column=2, padx=(0, 8), sticky="ew")
-        self.entry_buscar.bind("<KeyRelease>", lambda _: self.cargar_datos())
+        vincular_busqueda_con_espera(self.entry_buscar, self.cargar_datos)
 
         ctk.CTkButton(
             fila_filtros,
