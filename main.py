@@ -9,7 +9,10 @@ from ui.config_ui import (
     cargar_config_ui,
     obtener_delta_fuente,
 )
-from services.webhook_whatsapp import iniciar_webhook_en_segundo_plano
+from services.webhook_whatsapp import (
+    iniciar_webhook_en_segundo_plano,
+    registrar_callback_evento,
+)
 
 ctk.set_appearance_mode("Light")
 ctk.set_default_color_theme("green")
@@ -48,6 +51,7 @@ class AlfaGasApp(ctk.CTk):
         cargar_config_ui()
 
         # Arranca el receptor del bot de WhatsApp en segundo plano (puerto 5000)
+        registrar_callback_evento(self._al_recibir_evento_whatsapp)
         iniciar_webhook_en_segundo_plano(puerto=5000)
 
         self.configurar_estilo_tablas()
@@ -158,6 +162,28 @@ class AlfaGasApp(ctk.CTk):
         self._vista_actual = vista
         vista.grid(row=0, column=0, sticky="nsew")
         vista.tkraise()
+
+    def _al_recibir_evento_whatsapp(self, tipo_evento, _payload):
+        """Programa el refresco seguro de las vistas cargadas en el hilo principal de Tkinter."""
+        try:
+            self.after(0, lambda t=tipo_evento: self._refrescar_vistas_por_evento(t))
+        except Exception:
+            pass
+
+    def _refrescar_vistas_por_evento(self, tipo_evento):
+        mapa = {
+            "pedido_creado": ("pedidos", "alertas", "clientes"),
+            "notificacion_actualizada": ("alertas",),
+            "prediccion_actualizada": ("alertas", "clientes"),
+            "cliente_actualizado": ("clientes",),
+        }
+        for clave in mapa.get(tipo_evento, ()):
+            vista = self.vistas.get(clave)
+            if vista is not None and vista is self._vista_actual and hasattr(vista, "cargar_datos"):
+                try:
+                    vista.cargar_datos()
+                except Exception as e:
+                    print(f"[UI] Error refrescando vista '{clave}': {e}")
 
 
 if __name__ == "__main__":

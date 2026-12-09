@@ -412,8 +412,18 @@ class ModalConfigWhatsApp(ctk.CTkToplevel):
         self.entry_num_visible = self._crear_input(body, "Número de empresa / prueba", cfg.get("numero_visible", ""))
         self.entry_phone_id = self._crear_input(body, "Phone Number ID (Meta)", cfg.get("phone_number_id", ""))
         self.entry_token = self._crear_input(body, "Token de acceso (Meta)", cfg.get("access_token", ""))
-        self.entry_api_version = self._crear_input(body, "Versión Graph API (ej. v22.0)", cfg.get("api_version", "v25.0"))
+        self.entry_api_version = self._crear_input(body, "Versión Graph API (ej. v25.0)", cfg.get("api_version", "v25.0"))
         self.entry_verify = self._crear_input(body, "Token de verificación Webhook", cfg.get("verify_token", "alfagas_verify_2026"))
+        self.entry_plantilla = self._crear_input(
+            body,
+            "Nombre plantilla de recordatorio (Meta)",
+            cfg.get("plantilla_recordatorio", "recordatorio_recarga_alfagas")
+        )
+        self.entry_idioma_tpl = self._crear_input(
+            body,
+            "Idioma de plantilla (ej. es_MX)",
+            cfg.get("idioma_plantilla", "es_MX")
+        )
         self.entry_prueba = self._crear_input(body, "Enviar mensaje de prueba a (10 dígitos)", cfg.get("telefono_prueba", ""))
 
         self.after(60, self._centrar)
@@ -445,6 +455,8 @@ class ModalConfigWhatsApp(ctk.CTkToplevel):
         nueva["access_token"] = self.entry_token.get().strip()
         nueva["api_version"] = self.entry_api_version.get().strip() or "v25.0"
         nueva["verify_token"] = self.entry_verify.get().strip() or "alfagas_verify_2026"
+        nueva["plantilla_recordatorio"] = self.entry_plantilla.get().strip() or "recordatorio_recarga_alfagas"
+        nueva["idioma_plantilla"] = self.entry_idioma_tpl.get().strip() or "es_MX"
         nueva["telefono_prueba"] = self.entry_prueba.get().strip()
         self.wa.guardar_config(nueva)
 
@@ -906,7 +918,8 @@ class AjustesView(ctk.CTkFrame):
         self.lbl_wa_info.configure(
             text=(
                 f"Número: {cfg.get('numero_visible', '+1 555 164 5165')}\n"
-                f"ID Teléfono: {cfg.get('phone_number_id', '')}\n\n"
+                f"ID Teléfono: {cfg.get('phone_number_id', '')}\n"
+                f"Plantilla: {cfg.get('plantilla_recordatorio', 'recordatorio_recarga_alfagas')} ({cfg.get('idioma_plantilla', 'es_MX')})\n"
                 f"Token API:\n{token_txt}"
             )
         )

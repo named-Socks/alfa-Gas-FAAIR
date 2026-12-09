@@ -7,6 +7,7 @@ from core.validaciones import MAX_LITROS_PEDIDO, MAX_PIEZAS_PEDIDO, validar_cant
 from ui.widgets import ComboBuscable, TooltipTabla, centrar_modal, vincular_busqueda_con_espera
 from ui.iconos import obtener_icono, obtener_logo_alfa
 from services.whatsapp_service import WhatsAppService
+from services.prediccion_service import ServicioPrediccionNaiveBayes
 
 
 class ModalNuevoPedido(ctk.CTkToplevel):
@@ -398,6 +399,14 @@ class ModalNuevoPedido(ctk.CTkToplevel):
             )
 
             conexion.commit()
+
+            # Cerrar predicción vigente cumplida y recalcular probabilidad Naive Bayes
+            try:
+                ServicioPrediccionNaiveBayes(self.db).registrar_pedido_y_recalcular(
+                    cli["id_cliente"], prod["id_producto"], id_pedido
+                )
+            except Exception as e_pred:
+                print(f"[Pedidos] Error recalculando Naive Bayes al crear pedido: {e_pred}")
 
             aviso_wa = ""
             tel_cli = cli.get("telefono_whatsapp_cliente")
@@ -805,7 +814,8 @@ class PedidosView(ctk.CTkFrame):
         aviso_wa = ""
         datos_ped = self.controller.db.consultar(
             """
-            SELECT p.folio, c.id_cliente, c.nombre_cliente, c.telefono_whatsapp_cliente
+            SELECT p.folio, c.id_cliente, c.nombre_cliente, c.telefono_whatsapp_cliente,
+                   (SELECT dp.id_producto FROM detalle_pedido dp WHERE dp.id_pedido = p.id_pedido LIMIT 1) AS id_producto
             FROM pedido p
             JOIN cliente c ON c.id_cliente = p.id_cliente
             WHERE p.id_pedido = %s
@@ -813,6 +823,14 @@ class PedidosView(ctk.CTkFrame):
             """,
             (id_pedido,)
         )
+        if datos_ped:
+            d_ped = datos_ped[0]
+            try:
+                ServicioPrediccionNaiveBayes(self.controller.db).recalcular_para_cliente(
+                    d_ped["id_cliente"], id_producto=d_ped.get("id_producto")
+                )
+            except Exception as e_pred:
+                print(f"[Pedidos] Error recalculando Naive Bayes al cambiar estatus: {e_pred}")
         if datos_ped and datos_ped[0].get("telefono_whatsapp_cliente"):
             d = datos_ped[0]
             mensajes_estado = {

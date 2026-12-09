@@ -5,6 +5,7 @@ from core.database import formatear_fecha, armar_direccion
 from ui.widgets import ComboBuscable, TooltipTabla, vincular_busqueda_con_espera
 from ui.iconos import obtener_icono, obtener_logo_alfa
 from services.whatsapp_service import WhatsAppService
+from services.prediccion_service import ServicioPrediccionNaiveBayes
 
 
 class AlertasView(ctk.CTkFrame):
@@ -12,6 +13,7 @@ class AlertasView(ctk.CTkFrame):
         super().__init__(parent, fg_color="transparent")
         self.controller = controller
         self.wa = WhatsAppService()
+        self.pred_service = ServicioPrediccionNaiveBayes(self.controller.db)
         self._predicciones_cache = {}
 
         header = ctk.CTkFrame(self, fg_color="#214328", corner_radius=0, height=88)
@@ -211,6 +213,22 @@ class AlertasView(ctk.CTkFrame):
             command=self.enviar_plantilla_whatsapp
         ).pack(side="left", padx=(0, 12), pady=10)
 
+        ctk.CTkButton(
+            accion_bar,
+            text=" Recalcular Naive Bayes",
+            image=obtener_icono("refresh", "#214328", 18),
+            compound="left",
+            fg_color="#E8F5E9",
+            hover_color="#C8E6C9",
+            text_color="#214328",
+            border_width=1.5,
+            border_color="#214328",
+            font=("Arial", 15, "bold"),
+            height=42,
+            corner_radius=10,
+            command=self.recalcular_naive_bayes
+        ).pack(side="right", padx=(0, 16), pady=10)
+
         # Tabla
         tabla_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
         tabla_frame.pack(fill="both", expand=True, padx=20, pady=(4, 18))
@@ -278,6 +296,9 @@ class AlertasView(ctk.CTkFrame):
             SELECT
                 pr.id_prediccion,
                 pr.id_cliente,
+                pr.id_producto,
+                prod.nombre_producto,
+                prod.tipo_producto,
                 c.nombre_cliente,
                 c.telefono_whatsapp_cliente,
                 d.calle,
@@ -296,9 +317,17 @@ class AlertasView(ctk.CTkFrame):
                     WHERE n.id_prediccion = pr.id_prediccion
                     ORDER BY n.id_notificacion DESC
                     LIMIT 1
-                ) AS estado_notif
+                ) AS estado_notif,
+                (
+                    SELECT n.resultado_notificacion
+                    FROM notificacion n
+                    WHERE n.id_prediccion = pr.id_prediccion
+                    ORDER BY n.id_notificacion DESC
+                    LIMIT 1
+                ) AS resultado_notif
             FROM prediccion pr
             JOIN cliente c ON c.id_cliente = pr.id_cliente
+            JOIN producto prod ON prod.id_producto = pr.id_producto
             LEFT JOIN direccion d ON d.id_cliente = c.id_cliente AND d.direccion_recurrente_cliente = 1
             LEFT JOIN colonia col ON col.id_colonia = d.id_colonia
             LEFT JOIN municipio m ON m.id_municipio = col.id_municipio
@@ -332,8 +361,16 @@ class AlertasView(ctk.CTkFrame):
                 continue
 
             self._predicciones_cache[str(f["id_prediccion"])] = f
-            cant_txt = f"{float(f['cantidad_estimada']):.0f} L" if f["cantidad_estimada"] else "—"
+            es_gas = f.get("tipo_producto") == "GAS_ESTACIONARIO"
+            unidad = "L" if es_gas else "pza"
+            cant_txt = f"{float(f['cantidad_estimada']):.0f} {unidad}" if f["cantidad_estimada"] else "—"
             prob_txt = f"{float(f['probabilidad']):.1f}%" if f["probabilidad"] is not None else "—"
+            res_notif = f.get("resultado_notif")
+            aviso_mostrar = (
+                f"{estado_aviso} ({res_notif})"
+                if res_notif in ("ACEPTO", "RECHAZO")
+                else estado_aviso
+            )
 
             self.tabla.insert(
                 "",
@@ -348,7 +385,7 @@ class AlertasView(ctk.CTkFrame):
                     cant_txt,
                     prob_txt,
                     urgencia,
-                    estado_aviso,
+                    aviso_mostrar,
                 ),
             )
 
@@ -390,6 +427,30 @@ class AlertasView(ctk.CTkFrame):
             return None
         return self._predicciones_cache.get(seleccion[0])
 
+    @staticmethod
+    def _formatear_sugerencia(pred):
+        prod_nom = pred.get("nombre_producto") or "Gas LP"
+        if not pred.get("cantidad_estimada"):
+            return prod_nom
+        cant = float(pred["cantidad_estimada"])
+        if pred.get("tipo_producto") == "GAS_ESTACIONARIO":
+            return f"{cant:g} L de {prod_nom}"
+        cant_int = max(1, int(round(cant)))
+        return f"{cant_int} pza(s) de {prod_nom}"
+
+    def recalcular_naive_bayes(self):
+        try:
+            res = self.pred_service.recalcular_todas(id_sucursal=self.controller.id_sucursal_actual)
+            self.cargar_datos()
+            messagebox.showinfo(
+                "Predicciones recalculadas (Naive Bayes)",
+                f"Se actualizaron {res['predicciones_actualizadas']} predicciones vigentes.\n"
+                f"• Muestras reales de entrenamiento: {res['muestras_entrenamiento']}\n"
+                f"• Probabilidad promedio estimada: {res['probabilidad_promedio']:.1f}%"
+            )
+        except Exception as e:
+            messagebox.showerror("Error en cálculo Naive Bayes", f"No se pudieron recalcular las predicciones:\n{e}")
+
     def enviar_recordatorio_whatsapp(self):
         pred = self._obtener_prediccion_seleccionada()
         if not pred:
@@ -398,27 +459,23 @@ class AlertasView(ctk.CTkFrame):
         nombre = pred["nombre_cliente"]
         telefono = pred["telefono_whatsapp_cliente"]
         fecha_txt = formatear_fecha(pred["fecha_estimada_agotamiento"])
-        cant_txt = f"{float(pred['cantidad_estimada']):.0f} L" if pred.get("cantidad_estimada") else "tu recarga"
+        sugerencia = self._formatear_sugerencia(pred)
 
         if not messagebox.askyesno(
-            "Confirmar envío",
-            f"¿Enviar recordatorio por WhatsApp a {nombre} ({telefono})?"
+            "Confirmar envío interactivo",
+            f"¿Enviar recordatorio interactivo (con botones 'Pedir ahora' / 'Ahora no') a {nombre} ({telefono})?"
         ):
             return
 
-        mensaje = (
-            f"¡Hola, *{nombre}*! 👋 Te saludamos de *Alfa Gas* 🔥\n\n"
-            f"Según tu consumo habitual, estimamos que tu gas podría agotarse alrededor del *{fecha_txt}* "
-            f"(recarga sugerida: *{cant_txt}*).\n\n"
-            "¿Deseas programar tu pedido hoy? Responde *1* para hacer tu pedido por aquí mismo."
-        )
-
-        ok, msg, _ = self.wa.enviar_texto(telefono, mensaje)
+        ok, msg, _ = self.wa.enviar_recordatorio_interactivo(telefono, nombre, fecha_txt, sugerencia)
         self._registrar_notificacion_recordatorio(pred, ok)
         self.cargar_datos()
 
         if ok:
-            messagebox.showinfo("Recordatorio enviado", f"Se envió el recordatorio por WhatsApp a {nombre} ({telefono}).")
+            messagebox.showinfo(
+                "Recordatorio enviado",
+                f"Se envió el recordatorio interactivo con botones por WhatsApp a {nombre} ({telefono})."
+            )
         else:
             messagebox.showerror("Error al enviar WhatsApp", msg)
 
@@ -427,22 +484,37 @@ class AlertasView(ctk.CTkFrame):
         if not pred:
             return
 
+        self.wa.recargar_config()
+        tpl_nombre = self.wa.config.get("plantilla_recordatorio", "recordatorio_recarga_alfagas")
+        tpl_idioma = self.wa.config.get("idioma_plantilla", "es_MX")
+
         nombre = pred["nombre_cliente"]
         telefono = pred["telefono_whatsapp_cliente"]
+        fecha_txt = formatear_fecha(pred["fecha_estimada_agotamiento"])
+        sugerencia = self._formatear_sugerencia(pred)
+
         if not messagebox.askyesno(
             "Confirmar envío de plantilla",
-            f"Se enviará la plantilla 'hello_world' a {nombre} ({telefono}) para abrir conversación.\n¿Continuar?"
+            f"Se enviará la plantilla '{tpl_nombre}' ({tpl_idioma}) a {nombre} ({telefono}) "
+            f"con fecha {fecha_txt} y sugerencia '{sugerencia}'.\n¿Continuar?"
         ):
             return
 
-        ok, msg, _ = self.wa.enviar_plantilla(telefono, nombre_plantilla="hello_world", idioma="en_US")
+        ok, msg, _ = self.wa.enviar_plantilla_recordatorio(telefono, nombre, fecha_txt, sugerencia)
         self._registrar_notificacion_recordatorio(pred, ok)
         self.cargar_datos()
 
         if ok:
-            messagebox.showinfo("Plantilla enviada", f"Se envió la plantilla por WhatsApp a {nombre} ({telefono}).")
+            messagebox.showinfo(
+                "Plantilla enviada",
+                f"Se envió la plantilla '{tpl_nombre}' por WhatsApp a {nombre} ({telefono})."
+            )
         else:
-            messagebox.showerror("Error al enviar plantilla", msg)
+            messagebox.showerror(
+                "Error al enviar plantilla",
+                f"{msg}\n\nTip: verifica el nombre e idioma de tu plantilla en Ajustes → Configurar API, "
+                "o usa 'Enviar recordatorio WhatsApp' si el cliente escribió en las últimas 24 h."
+            )
 
     def tkraise(self, *args, **kwargs):
         super().tkraise(*args, **kwargs)

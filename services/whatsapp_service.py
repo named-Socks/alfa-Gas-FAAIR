@@ -24,7 +24,9 @@ class WhatsAppService:
             "verify_token": "alfagas_verify_2026",
             "api_version": "v25.0",
             "puerto_webhook": 5000,
-            "telefono_prueba": ""
+            "telefono_prueba": "",
+            "plantilla_recordatorio": "recordatorio_recarga_alfagas",
+            "idioma_plantilla": "es_MX"
         }
         if not os.path.exists(self.ruta_config):
             self.guardar_config(config_default)
@@ -172,3 +174,152 @@ class WhatsAppService:
             "template": template_obj
         }
         return self._enviar_payload(telefono_destino, payload)
+
+    def enviar_botones(self, telefono_destino, cuerpo, botones, encabezado=None, pie=None):
+        """Envía un mensaje interactivo con hasta 3 botones de respuesta rápida (Reply Buttons).
+
+        Args:
+            telefono_destino: Teléfono del cliente (10 dígitos o E.164).
+            cuerpo: Texto principal del mensaje (máx. 1024 caracteres).
+            botones: Lista de tuplas (id_boton, titulo) o dicts {"id": ..., "title": ...}. Máx. 3 botones, título máx. 20 chars.
+            encabezado: Texto opcional de encabezado (máx. 60 chars).
+            pie: Texto opcional de pie de mensaje (máx. 60 chars).
+        """
+        lista_botones = []
+        for item in botones[:3]:
+            if isinstance(item, dict):
+                btn_id = str(item["id"])[:256]
+                btn_title = str(item["title"]).strip()[:20]
+            else:
+                btn_id = str(item[0])[:256]
+                btn_title = str(item[1]).strip()[:20]
+            lista_botones.append({
+                "type": "reply",
+                "reply": {
+                    "id": btn_id,
+                    "title": btn_title
+                }
+            })
+
+        interactive_obj = {
+            "type": "button",
+            "body": {"text": str(cuerpo)[:1024]},
+            "action": {"buttons": lista_botones}
+        }
+        if encabezado:
+            interactive_obj["header"] = {"type": "text", "text": str(encabezado)[:60]}
+        if pie:
+            interactive_obj["footer"] = {"text": str(pie)[:60]}
+
+        payload = {
+            "type": "interactive",
+            "interactive": interactive_obj
+        }
+        return self._enviar_payload(telefono_destino, payload)
+
+    def enviar_lista(self, telefono_destino, cuerpo, texto_boton, secciones, encabezado=None, pie=None):
+        """Envía un mensaje interactivo de Lista (hasta 10 filas totales repartidas en secciones).
+
+        Args:
+            telefono_destino: Teléfono del cliente.
+            cuerpo: Texto principal del mensaje (máx. 1024 chars).
+            texto_boton: Etiqueta del botón que abre la lista (máx. 20 chars).
+            secciones: Lista de dicts {"title": "...", "rows": [{"id": "...", "title": "...", "description": "..."}]}.
+            encabezado: Texto opcional de encabezado (máx. 60 chars).
+            pie: Texto opcional de pie (máx. 60 chars).
+        """
+        secciones_limpias = []
+        filas_restantes = 10
+        for sec in secciones:
+            if filas_restantes <= 0:
+                break
+            filas_sec = []
+            for fila in sec.get("rows", []):
+                if filas_restantes <= 0:
+                    break
+                row_obj = {
+                    "id": str(fila["id"])[:200],
+                    "title": str(fila["title"]).strip()[:24]
+                }
+                desc = str(fila.get("description") or "").strip()
+                if desc:
+                    row_obj["description"] = desc[:72]
+                filas_sec.append(row_obj)
+                filas_restantes -= 1
+            if filas_sec:
+                sec_obj = {"rows": filas_sec}
+                titulo_sec = str(sec.get("title") or "").strip()
+                if titulo_sec:
+                    sec_obj["title"] = titulo_sec[:24]
+                secciones_limpias.append(sec_obj)
+
+        interactive_obj = {
+            "type": "list",
+            "body": {"text": str(cuerpo)[:1024]},
+            "action": {
+                "button": str(texto_boton).strip()[:20],
+                "sections": secciones_limpias
+            }
+        }
+        if encabezado:
+            interactive_obj["header"] = {"type": "text", "text": str(encabezado)[:60]}
+        if pie:
+            interactive_obj["footer"] = {"text": str(pie)[:60]}
+
+        payload = {
+            "type": "interactive",
+            "interactive": interactive_obj
+        }
+        return self._enviar_payload(telefono_destino, payload)
+
+    def enviar_plantilla_recordatorio(self, telefono_destino, nombre_cliente, fecha_agotamiento, cantidad_sugerida):
+        """Envía la plantilla configurada de recordatorio de recarga (fuera de 24 h).
+
+        Parámetros del cuerpo de la plantilla:
+            {{1}} = Nombre del cliente
+            {{2}} = Fecha estimada de agotamiento
+            {{3}} = Recarga sugerida (ej. '120 L de Gas LP Estacionario')
+        """
+        self.recargar_config()
+        nombre_tpl = (self.config.get("plantilla_recordatorio") or "recordatorio_recarga_alfagas").strip()
+        idioma = (self.config.get("idioma_plantilla") or "es_MX").strip()
+
+        if nombre_tpl == "hello_world":
+            return self.enviar_plantilla(telefono_destino, nombre_plantilla="hello_world", idioma="en_US")
+
+        componentes = [
+            {
+                "type": "body",
+                "parameters": [
+                    {"type": "text", "text": str(nombre_cliente)[:60]},
+                    {"type": "text", "text": str(fecha_agotamiento)[:40]},
+                    {"type": "text", "text": str(cantidad_sugerida)[:80]},
+                ]
+            }
+        ]
+        return self.enviar_plantilla(
+            telefono_destino,
+            nombre_plantilla=nombre_tpl,
+            idioma=idioma,
+            componentes=componentes
+        )
+
+    def enviar_recordatorio_interactivo(self, telefono_destino, nombre_cliente, fecha_agotamiento, cantidad_sugerida):
+        """Envía un recordatorio interactivo con botones rápidos (dentro de la ventana de 24 h)."""
+        cuerpo = (
+            f"¡Hola, *{nombre_cliente}*! 👋\n\n"
+            f"Según tu consumo habitual en *Alfa Gas*, estimamos que tu gas podría agotarse "
+            f"alrededor del *{fecha_agotamiento}*.\n"
+            f"📦 Recarga sugerida: *{cantidad_sugerida}*\n\n"
+            "¿Deseas programar tu pedido ahora?"
+        )
+        return self.enviar_botones(
+            telefono_destino,
+            cuerpo=cuerpo,
+            botones=[
+                ("rec_pedir_ahora", "Pedir ahora"),
+                ("rec_ahora_no", "Ahora no"),
+            ],
+            encabezado="🔥 Recordatorio Alfa Gas",
+            pie="Toca una opción para continuar"
+        )
