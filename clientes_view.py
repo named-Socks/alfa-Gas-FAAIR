@@ -3,6 +3,15 @@ import customtkinter as ctk
 from tkinter import ttk, messagebox
 from PIL import Image
 from database import formatear_fecha, armar_direccion, ComboBuscable, TooltipTabla, centrar_modal
+from excepciones import ValidacionError
+from validaciones import (
+    validar_calle,
+    validar_nombre_persona,
+    validar_numero_exterior,
+    validar_numero_interior,
+    validar_referencias,
+    validar_telefono_10_digitos,
+)
 
 
 class ModalEditarCliente(ctk.CTkToplevel):
@@ -304,28 +313,28 @@ class ModalEditarCliente(ctk.CTkToplevel):
         self.combo_colonia.set(elegida)
 
     def guardar(self):
-        nombre = self.entry_nombre.get().strip()
-        telefono = self.entry_telefono.get().strip()
         estado_cli = self.combo_estado_cli.get().strip() or "ACTIVO"
         nombre_col = self.combo_colonia.get().strip()
         id_colonia = self._colonias_map.get(nombre_col)
-        calle = self.entry_calle.get().strip()
-        num_ext = self.entry_num_ext.get().strip()
-        num_int = self.entry_num_int.get().strip() or None
-        referencias = self.entry_ref.get().strip() or None
 
-        if not nombre:
-            self.lbl_error.configure(text="Escribe el nombre completo del cliente.")
+        try:
+            nombre = validar_nombre_persona(
+                self.entry_nombre.get(), campo="nombre del cliente", max_len=150, permitir_numeros=True
+            )
+            telefono = validar_telefono_10_digitos(self.entry_telefono.get(), campo="teléfono WhatsApp")
+            if estado_cli not in ("ACTIVO", "PENDIENTE_REGISTRO", "INACTIVO", "BAJA"):
+                raise ValidacionError("Selecciona un estatus de cliente válido.")
+            if not id_colonia:
+                raise ValidacionError("Selecciona una colonia válida de la lista.")
+            calle = validar_calle(self.entry_calle.get())
+            num_ext = validar_numero_exterior(self.entry_num_ext.get())
+            num_int = validar_numero_interior(self.entry_num_int.get())
+            referencias = validar_referencias(self.entry_ref.get())
+        except ValidacionError as e:
+            self.lbl_error.configure(text=str(e))
             return
-        if not telefono:
-            self.lbl_error.configure(text="Escribe el número de teléfono del cliente.")
-            return
-        if not id_colonia:
-            self.lbl_error.configure(text="Selecciona una colonia válida de la lista.")
-            return
-        if not calle or not num_ext:
-            self.lbl_error.configure(text="Escribe la calle y el número exterior.")
-            return
+
+        self.lbl_error.configure(text="")
 
         conexion = self.db.conectar()
         if not conexion:

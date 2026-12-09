@@ -361,6 +361,9 @@ class ReportesView(ctk.CTkFrame):
         except (ValidacionError, ValueError):
             messagebox.showwarning("Fecha inválida", "Usa el formato dd/mm/aaaa.")
             return
+        if desde and hasta and desde > hasta:
+            messagebox.showwarning("Rango de fechas inválido", "La fecha 'Desde' no puede ser mayor que la fecha 'Hasta'.")
+            return
 
         precio = self.controller.db.obtener_precio_vigente()
         self.lbl_precio.configure(

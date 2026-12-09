@@ -4,6 +4,8 @@ import customtkinter as ctk
 from tkinter import ttk, messagebox
 from PIL import Image
 from database import armar_direccion, ComboBuscable, TooltipTabla, centrar_modal
+from excepciones import ValidacionError
+from validaciones import MAX_LITROS_PEDIDO, MAX_PIEZAS_PEDIDO, validar_cantidad_pedido
 from whatsapp_service import WhatsAppService
 
 
@@ -290,21 +292,29 @@ class ModalNuevoPedido(ctk.CTkToplevel):
         prod = self._productos_map.get(seleccion)
         if prod:
             self._precio_actual = float(prod["precio_producto"] or 0)
-            unidad = "litros" if prod["tipo_producto"] == "GAS_ESTACIONARIO" else "piezas"
-            self.lbl_cantidad.configure(text=f"Cantidad ({unidad})")
+            es_gas = prod["tipo_producto"] == "GAS_ESTACIONARIO"
+            unidad = "litros" if es_gas else "piezas"
+            max_txt = f"máx. {MAX_LITROS_PEDIDO:,.0f}" if es_gas else f"máx. {MAX_PIEZAS_PEDIDO}"
+            self.lbl_cantidad.configure(text=f"Cantidad ({unidad}, {max_txt})")
+            self.entry_cantidad.configure(placeholder_text="Ej. 120" if es_gas else "Ej. 2")
             self._recalcular_total()
 
     def _recalcular_total(self):
         texto = self.entry_cantidad.get().strip()
+        if not texto:
+            self.lbl_error.configure(text="")
+            self.lbl_total.configure(text="Total estimado: $0.00")
+            return
+        prod = self._productos_map.get(self.combo_producto.get())
+        tipo_prod = prod["tipo_producto"] if prod else "GAS_ESTACIONARIO"
         try:
-            cant = float(texto)
-            if cant > 0:
-                total = cant * self._precio_actual
-                self.lbl_total.configure(text=f"Total estimado: ${total:,.2f}")
-                return
-        except ValueError:
-            pass
-        self.lbl_total.configure(text="Total estimado: $0.00")
+            cant = validar_cantidad_pedido(texto, tipo_prod, self._precio_actual)
+            total = cant * self._precio_actual
+            self.lbl_error.configure(text="")
+            self.lbl_total.configure(text=f"Total estimado: ${total:,.2f}")
+        except ValidacionError as e:
+            self.lbl_error.configure(text=str(e))
+            self.lbl_total.configure(text="Total estimado: $0.00")
 
     def _generar_siguiente_folio(self, cursor):
         cursor.execute("SELECT folio FROM pedido ORDER BY id_pedido DESC LIMIT 50")
@@ -326,18 +336,20 @@ class ModalNuevoPedido(ctk.CTkToplevel):
             self.lbl_error.configure(text="Selecciona un producto que tenga precio vigente configurado.")
             return
 
+        precio_unit = float(prod["precio_producto"])
         try:
-            cantidad = float(self.entry_cantidad.get().strip())
-        except ValueError:
-            self.lbl_error.configure(text="Ingresa una cantidad numérica válida (ej. 120).")
-            return
-
-        if cantidad <= 0:
-            self.lbl_error.configure(text="La cantidad debe ser mayor a cero.")
+            cantidad = validar_cantidad_pedido(
+                self.entry_cantidad.get(), prod["tipo_producto"], precio_unit
+            )
+        except ValidacionError as e:
+            self.lbl_error.configure(text=str(e))
             return
 
         estado = self.combo_estado.get()
-        precio_unit = float(prod["precio_producto"])
+        if estado not in ("REGISTRADO", "ENTREGADO"):
+            self.lbl_error.configure(text="Selecciona un estatus inicial válido (REGISTRADO o ENTREGADO).")
+            return
+        self.lbl_error.configure(text="")
 
         conexion = self.db.conectar()
         if not conexion:

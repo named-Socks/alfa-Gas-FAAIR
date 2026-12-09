@@ -199,6 +199,9 @@ class HistorialView(ctk.CTkFrame):
         except (ValidacionError, ValueError):
             messagebox.showwarning("Fecha inválida", "Selecciona una fecha válida en el calendario.")
             return
+        if desde and hasta and desde > hasta:
+            messagebox.showwarning("Rango de fechas inválido", "La fecha 'Desde' no puede ser mayor que la fecha 'Hasta'.")
+            return
 
         for item in self.tabla.get_children():
             self.tabla.delete(item)

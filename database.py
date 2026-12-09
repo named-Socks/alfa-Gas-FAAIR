@@ -16,6 +16,18 @@ from excepciones import (
     ConexionBDError,
     ValidacionError,
 )
+from validaciones import (
+    validar_capacidad_kg,
+    validar_codigo_producto,
+    validar_contrasena,
+    validar_correo,
+    validar_nombre_persona,
+    validar_nombre_producto,
+    validar_nombre_usuario,
+    validar_precio_producto,
+    validar_telefono_10_digitos,
+    validar_usuario_login,
+)
 
 
 def _normalizar_texto(texto):
@@ -915,9 +927,8 @@ class BaseDatosLocal:
         return contrasena_plana == pass_bd
 
     def autenticar_admin(self, usuario, contrasena_plana):
-        """Valida credenciales y propaga excepciones personalizadas si falla."""
-        if not usuario or not contrasena_plana:
-            raise ValidacionError("Escribe tu usuario y contraseña.")
+        """Valida credenciales (distinguiendo mayúsculas/minúsculas en el usuario) y propaga excepciones si falla."""
+        usuario, contrasena_plana = validar_usuario_login(usuario, contrasena_plana)
 
         conexion = self.conectar(lanzar_error=True)
         cursor = conexion.cursor(dictionary=True)
@@ -928,7 +939,7 @@ class BaseDatosLocal:
                        nombre_adm, nombre_adm AS nombre_completo,
                        nombre_usuario_adm, id_sucursal, password
                 FROM administrador
-                WHERE nombre_usuario_adm = %s AND activo_adm = 1
+                WHERE BINARY nombre_usuario_adm = %s AND activo_adm = 1
                 """,
                 (usuario,)
             )
@@ -940,8 +951,12 @@ class BaseDatosLocal:
             cursor.close()
             conexion.close()
 
-        if not fila or not self._comprobar_password(contrasena_plana, fila["password"]):
-            raise AutenticacionError("Usuario o contraseña incorrectos.")
+        if (
+            not fila
+            or fila["nombre_usuario_adm"] != usuario
+            or not self._comprobar_password(contrasena_plana, fila["password"])
+        ):
+            raise AutenticacionError("Usuario o contraseña incorrectos (respeta mayúsculas y minúsculas).")
 
         return fila
 
@@ -984,6 +999,12 @@ class BaseDatosLocal:
         conexion = None
         cursor = None
         try:
+            nombre_completo = validar_nombre_persona(nombre_completo, campo="nombre completo")
+            nombre_usuario = validar_nombre_usuario(nombre_usuario)
+            telefono = validar_telefono_10_digitos(telefono, campo="teléfono")
+            correo = validar_correo(correo, obligatorio=False)
+            contrasena = validar_contrasena(contrasena, campo="contraseña")
+
             conexion = self.conectar(lanzar_error=True)
             cursor = conexion.cursor(dictionary=True)
 
@@ -1102,6 +1123,11 @@ class BaseDatosLocal:
 
     def actualizar_precio_gas(self, nuevo_precio, nombre_admin=None):
         """Actualiza el precio vigente de Gas LP Estacionario."""
+        try:
+            nuevo_precio = validar_precio_producto(nuevo_precio, tipo_producto="GAS_ESTACIONARIO")
+        except ValidacionError as e:
+            return False, str(e)
+
         conexion = self.conectar()
         if not conexion:
             return False, "No se pudo conectar a la base de datos."
@@ -1191,6 +1217,17 @@ class BaseDatosLocal:
 
         cursor = conexion.cursor(dictionary=True)
         try:
+            cursor.execute(
+                "SELECT tipo_producto FROM producto WHERE id_producto = %s LIMIT 1",
+                (id_producto,)
+            )
+            prod_info = cursor.fetchone()
+            tipo_prod = prod_info["tipo_producto"] if prod_info else "CILINDRO_PORTATIL"
+            try:
+                nuevo_precio = validar_precio_producto(nuevo_precio, tipo_producto=tipo_prod)
+            except ValidacionError as e:
+                return False, str(e)
+
             id_adm = self._obtener_id_admin(cursor, nombre_admin)
             f_fin_cmp = f_fin or "9999-12-31"
 
@@ -1265,18 +1302,19 @@ class BaseDatosLocal:
         nombre_admin=None
     ):
         """Da de alta un nuevo producto y opcionalmente registra su precio inicial activo."""
-        codigo = (codigo_producto or "").strip().upper()
-        nombre = (nombre_producto or "").strip()
-        if not codigo or len(codigo) > 8:
-            return False, "El código del producto es obligatorio (máximo 8 caracteres)."
-        if not nombre or len(nombre) > 50:
-            return False, "El nombre del producto es obligatorio (máximo 50 caracteres)."
-        if tipo_producto not in ("GAS_ESTACIONARIO", "CILINDRO_PORTATIL"):
-            return False, "Tipo de producto inválido."
-        if tipo_producto == "CILINDRO_PORTATIL" and (capacidad_kg is None or float(capacidad_kg) <= 0):
-            return False, "Para cilindros portátiles debes indicar la capacidad en kg mayor a 0."
-        if tipo_producto == "GAS_ESTACIONARIO":
-            capacidad_kg = None
+        try:
+            codigo = validar_codigo_producto(codigo_producto)
+            nombre = validar_nombre_producto(nombre_producto)
+            if tipo_producto not in ("GAS_ESTACIONARIO", "CILINDRO_PORTATIL"):
+                raise ValidacionError("Tipo de producto inválido.")
+            if tipo_producto == "CILINDRO_PORTATIL":
+                capacidad_kg = validar_capacidad_kg(capacidad_kg)
+            else:
+                capacidad_kg = None
+            if precio_inicial is not None:
+                precio_inicial = validar_precio_producto(precio_inicial, tipo_producto=tipo_producto)
+        except ValidacionError as e:
+            return False, str(e)
 
         f_inicio = fecha_inicio or date.today().strftime("%Y-%m-%d")
         f_fin = fecha_fin if fecha_fin else None

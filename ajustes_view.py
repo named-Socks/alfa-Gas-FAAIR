@@ -4,6 +4,16 @@ import customtkinter as ctk
 from tkinter import filedialog, messagebox
 from PIL import Image
 from database import ComboBuscable, centrar_modal
+from excepciones import ValidacionError
+from validaciones import (
+    validar_api_version,
+    validar_contrasena,
+    validar_correo,
+    validar_nombre_persona,
+    validar_nombre_usuario,
+    validar_phone_number_id,
+    validar_telefono_10_digitos,
+)
 from whatsapp_service import WhatsAppService
 
 
@@ -150,8 +160,10 @@ class ModalCambiarContrasena(ctk.CTkToplevel):
         if not actual or not nueva or not confirmar:
             self.lbl_error.configure(text="Completa los tres campos antes de guardar.")
             return
-        if len(nueva) < 5:
-            self.lbl_error.configure(text="La nueva contraseña debe tener al menos 5 caracteres.")
+        try:
+            validar_contrasena(nueva, campo="nueva contraseña")
+        except ValidacionError as e:
+            self.lbl_error.configure(text=str(e))
             return
         if nueva != confirmar:
             self.lbl_error.configure(text="La nueva contraseña y su confirmación no coinciden.")
@@ -295,25 +307,20 @@ class ModalAgregarAdministrador(ctk.CTkToplevel):
         centrar_modal(self, 540, 690, self.entry_nombre)
 
     def guardar(self):
-        nombre = self.entry_nombre.get().strip()
-        usuario = self.entry_usuario.get().strip()
-        telefono = self.entry_telefono.get().strip()
-        correo = self.entry_correo.get().strip()
-        contrasena = self.entry_pass.get()
         suc_sel = self.combo_sucursal.get()
+        try:
+            nombre = validar_nombre_persona(self.entry_nombre.get(), campo="nombre completo")
+            usuario = validar_nombre_usuario(self.entry_usuario.get())
+            telefono = validar_telefono_10_digitos(self.entry_telefono.get(), campo="teléfono")
+            correo = validar_correo(self.entry_correo.get(), obligatorio=False)
+            contrasena = validar_contrasena(self.entry_pass.get(), campo="contraseña")
+            if suc_sel not in self._sucursales_map:
+                raise ValidacionError("Selecciona una sucursal válida de la lista.")
+        except ValidacionError as e:
+            self.lbl_error.configure(text=str(e))
+            return
 
-        if not nombre or not usuario or not telefono or not contrasena:
-            self.lbl_error.configure(text="Completa nombre, usuario, teléfono y contraseña.")
-            return
-        if len(usuario) > 20:
-            self.lbl_error.configure(text="El nombre de usuario no puede superar 20 caracteres.")
-            return
-        if len(contrasena) < 5:
-            self.lbl_error.configure(text="La contraseña debe tener al menos 5 caracteres.")
-            return
-        if suc_sel not in self._sucursales_map:
-            self.lbl_error.configure(text="Selecciona una sucursal válida de la lista.")
-            return
+        self.lbl_error.configure(text="")
 
         ok, msg = self.db.crear_administrador(
             nombre, usuario, telefono, correo, contrasena, self._sucursales_map[suc_sel]
@@ -431,12 +438,24 @@ class ModalConfigWhatsApp(ctk.CTkToplevel):
         nueva["telefono_prueba"] = self.entry_prueba.get().strip()
         self.wa.guardar_config(nueva)
 
+    def _validar_campos(self, exigir_prueba=False):
+        phone_id = validar_phone_number_id(self.entry_phone_id.get())
+        token = self.entry_token.get().strip()
+        if not token or any(c.isspace() for c in token):
+            raise ValidacionError("El Token de acceso es obligatorio y no puede contener espacios.")
+        api_version = validar_api_version(self.entry_api_version.get())
+        destino_prueba = validar_telefono_10_digitos(
+            self.entry_prueba.get(), campo="teléfono de prueba", obligatorio=exigir_prueba
+        )
+        return phone_id, token, api_version, destino_prueba
+
     def probar_envio(self):
-        self._aplicar_en_memoria()
-        destino = self.entry_prueba.get().strip()
-        if not destino:
-            messagebox.showwarning("Falta número", "Escribe un teléfono de 10 dígitos para enviar la prueba.")
+        try:
+            _, _, _, destino = self._validar_campos(exigir_prueba=True)
+        except ValidacionError as e:
+            messagebox.showwarning("Dato inválido", str(e))
             return
+        self._aplicar_en_memoria()
         ok, msg, _ = self.wa.enviar_texto(destino, "🔥 Prueba de conexión exitosa desde el sistema Alfa Gas.")
         if ok:
             messagebox.showinfo("WhatsApp enviado", f"Mensaje enviado correctamente al {destino}.")
@@ -444,8 +463,10 @@ class ModalConfigWhatsApp(ctk.CTkToplevel):
             messagebox.showerror("Error de Meta", msg)
 
     def guardar(self):
-        if not self.entry_phone_id.get().strip() or not self.entry_token.get().strip():
-            messagebox.showwarning("Campos requeridos", "El Phone Number ID y el Token de acceso son obligatorios.")
+        try:
+            self._validar_campos(exigir_prueba=False)
+        except ValidacionError as e:
+            messagebox.showwarning("Dato inválido", str(e))
             return
         self._aplicar_en_memoria()
         if callable(self.on_guardado):

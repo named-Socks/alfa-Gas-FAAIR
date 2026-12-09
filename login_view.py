@@ -80,7 +80,9 @@ class LoginView(ctk.CTkFrame):
             card,
             text="",
             text_color="#C0392B",
-            font=("Arial", 14, "bold")
+            font=("Arial", 14, "bold"),
+            wraplength=390,
+            justify="center"
         )
         self.lbl_error.pack(pady=12)
 

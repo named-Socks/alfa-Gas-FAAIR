@@ -5,6 +5,13 @@ import customtkinter as ctk
 from tkinter import ttk, messagebox
 from PIL import Image
 from database import formatear_fecha, ComboBuscable, centrar_modal
+from excepciones import ValidacionError
+from validaciones import (
+    validar_capacidad_kg,
+    validar_codigo_producto,
+    validar_nombre_producto,
+    validar_precio_producto,
+)
 
 
 class _MiniCalendario(ctk.CTkToplevel):
@@ -344,14 +351,11 @@ class ModalActualizarPrecio(ctk.CTkToplevel):
         centrar_modal(self, 490, 580, self.entry_precio)
 
     def guardar(self):
-        texto = self.entry_precio.get().strip().replace("$", "").replace(",", ".")
+        tipo_prod = self.producto.get("tipo_producto", "CILINDRO_PORTATIL")
         try:
-            valor = round(float(texto), 2)
-        except ValueError:
-            self.lbl_error.configure(text="Ingresa un precio numérico válido.")
-            return
-        if valor <= 0:
-            self.lbl_error.configure(text="El precio debe ser mayor a $0.00.")
+            valor = validar_precio_producto(self.entry_precio.get(), tipo_producto=tipo_prod)
+        except ValidacionError as e:
+            self.lbl_error.configure(text=str(e))
             return
 
         f_inicio = self._parsear_fecha(self.entry_inicio.get())
@@ -369,6 +373,8 @@ class ModalActualizarPrecio(ctk.CTkToplevel):
             if f_fin < f_inicio:
                 self.lbl_error.configure(text="La fecha de fin no puede ser anterior a la de inicio.")
                 return
+
+        self.lbl_error.configure(text="")
 
         ok, msg = self.db.registrar_precio_producto(
             self.producto["id_producto"],
@@ -540,49 +546,39 @@ class ModalNuevoProducto(ctk.CTkToplevel):
         _MiniCalendario(self, fecha_actual, poner_fecha)
 
     def guardar(self):
-        codigo = self.entry_codigo.get().strip().upper()
-        nombre = self.entry_nombre.get().strip()
         tipo = self.combo_tipo.get()
-
         capacidad = None
-        if tipo == "CILINDRO_PORTATIL":
-            txt_cap = self.entry_capacidad.get().strip().replace(",", ".")
-            try:
-                capacidad = round(float(txt_cap), 2)
-            except ValueError:
-                self.lbl_error.configure(text="Ingresa una capacidad en kg numérica válida.")
-                return
-            if capacidad <= 0:
-                self.lbl_error.configure(text="La capacidad en kg debe ser mayor a 0.")
-                return
-
-        txt_precio = self.entry_precio.get().strip().replace("$", "").replace(",", ".")
         precio_inicial = None
         f_inicio = None
         f_fin = None
-        if txt_precio:
-            try:
-                precio_inicial = round(float(txt_precio), 2)
-            except ValueError:
-                self.lbl_error.configure(text="Ingresa un precio inicial numérico válido.")
-                return
-            if precio_inicial <= 0:
-                self.lbl_error.configure(text="El precio inicial debe ser mayor a $0.00.")
-                return
 
-            f_inicio = ModalActualizarPrecio._parsear_fecha(self.entry_inicio.get())
-            if not f_inicio:
-                self.lbl_error.configure(text="Ingresa una fecha de inicio válida (DD/MM/AAAA).")
-                return
-            txt_fin = self.entry_fin.get().strip()
-            if txt_fin:
-                f_fin = ModalActualizarPrecio._parsear_fecha(txt_fin)
-                if not f_fin:
-                    self.lbl_error.configure(text="La fecha de fin no es válida (DD/MM/AAAA).")
-                    return
-                if f_fin < f_inicio:
-                    self.lbl_error.configure(text="La fecha de fin no puede ser anterior a la de inicio.")
-                    return
+        try:
+            codigo = validar_codigo_producto(self.entry_codigo.get())
+            nombre = validar_nombre_producto(self.entry_nombre.get())
+            if tipo not in ("CILINDRO_PORTATIL", "GAS_ESTACIONARIO"):
+                raise ValidacionError("Selecciona un tipo de producto válido.")
+
+            if tipo == "CILINDRO_PORTATIL":
+                capacidad = validar_capacidad_kg(self.entry_capacidad.get())
+
+            txt_precio = self.entry_precio.get().strip()
+            if txt_precio:
+                precio_inicial = validar_precio_producto(txt_precio, tipo_producto=tipo)
+                f_inicio = ModalActualizarPrecio._parsear_fecha(self.entry_inicio.get())
+                if not f_inicio:
+                    raise ValidacionError("Ingresa una fecha de inicio válida (DD/MM/AAAA).")
+                txt_fin = self.entry_fin.get().strip()
+                if txt_fin:
+                    f_fin = ModalActualizarPrecio._parsear_fecha(txt_fin)
+                    if not f_fin:
+                        raise ValidacionError("La fecha de fin no es válida (DD/MM/AAAA).")
+                    if f_fin < f_inicio:
+                        raise ValidacionError("La fecha de fin no puede ser anterior a la de inicio.")
+        except ValidacionError as e:
+            self.lbl_error.configure(text=str(e))
+            return
+
+        self.lbl_error.configure(text="")
 
         ok, msg = self.db.crear_producto(
             codigo_producto=codigo,
