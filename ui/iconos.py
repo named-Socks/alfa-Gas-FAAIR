@@ -126,6 +126,7 @@ class _VectorCanvas:
 # ----------------------------------------------------------------------
 # Trazados vectoriales (viewBox 24x24, grosor uniforme 2.15)
 # ----------------------------------------------------------------------
+@lru_cache(maxsize=128)
 def _dibujar_ui_icono(nombre, color):
     c = _VectorCanvas(viewbox=24.0, super_size=256)
     sw = 2.15
@@ -272,16 +273,20 @@ def _dibujar_ui_icono(nombre, color):
     return c.finish(output_px=128)
 
 
-@lru_cache(maxsize=256)
+@lru_cache(maxsize=512)
 def obtener_icono(nombre, color="#FFFFFF", tamano=20):
     """Devuelve un CTkImage vectorial anti-aliased y cacheado de tamaño uniforme."""
+    tam = max(10, int(round(tamano)))
     img = _dibujar_ui_icono(nombre, color)
-    return ctk.CTkImage(light_image=img, dark_image=img, size=(tamano, tamano))
+    ctk_img = ctk.CTkImage(light_image=img, dark_image=img, size=(tam, tam))
+    ctk_img._icono_meta = ("ui", nombre, color, tam)
+    return ctk_img
 
 
 # ----------------------------------------------------------------------
 # Íconos vectoriales de tarjetas del Menú Principal (duotono con insignia uniforme)
 # ----------------------------------------------------------------------
+@lru_cache(maxsize=16)
 def _dibujar_icono_menu(clave):
     c = _VectorCanvas(viewbox=100.0, super_size=512)
 
@@ -368,11 +373,14 @@ def _dibujar_icono_menu(clave):
     return c.finish(output_px=256)
 
 
-@lru_cache(maxsize=16)
+@lru_cache(maxsize=32)
 def obtener_icono_menu(clave, tamano=82):
     """Devuelve un ícono vectorial de alta calidad para las tarjetas del menú principal."""
+    tam = max(32, int(round(tamano)))
     img = _dibujar_icono_menu(clave)
-    return ctk.CTkImage(light_image=img, dark_image=img, size=(tamano, tamano))
+    ctk_img = ctk.CTkImage(light_image=img, dark_image=img, size=(tam, tam))
+    ctk_img._icono_meta = ("menu", clave, tam)
+    return ctk_img
 
 
 @lru_cache(maxsize=1)

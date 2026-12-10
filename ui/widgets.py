@@ -393,22 +393,54 @@ class ComboBuscable(ctk.CTkFrame):
 
         self._cerrar_dropdown(restaurar=True)
 
+    def _obtener_escala_widget(self):
+        try:
+            escala = float(self._get_widget_scaling())
+            return escala if escala > 0 else 1.0
+        except Exception:
+            return 1.0
+
+    def _tamano_fuente_dropdown(self):
+        f = self._dropdown_font
+        if isinstance(f, (tuple, list)) and len(f) >= 2:
+            try:
+                return int(f[1])
+            except (TypeError, ValueError):
+                pass
+        elif isinstance(f, ctk.CTkFont):
+            try:
+                return int(f.cget("size") or 15)
+            except Exception:
+                pass
+        return 15
+
     def _calcular_geometria_popup(self, top, num_opciones):
-        ancho = max(self.winfo_width(), 190)
+        escala = self._obtener_escala_widget()
+        ancho_px = max(self.winfo_width(), int(round(190 * escala)))
         filas_visibles = max(1, min(num_opciones, 8))
-        alto_fila = 30
-        alto_popup = filas_visibles * alto_fila + 12
+        alto_fila_logico = max(28, self._tamano_fuente_dropdown() + 15)
+        alto_popup_logico = filas_visibles * alto_fila_logico + 12
+        alto_popup_px = int(round(alto_popup_logico * escala))
+        margen_px = max(2, int(round(2 * escala)))
 
-        x = self.winfo_rootx() - top.winfo_rootx()
-        y_abajo = self.winfo_rooty() - top.winfo_rooty() + self.winfo_height() + 2
-        y_arriba = self.winfo_rooty() - top.winfo_rooty() - alto_popup - 2
+        x_px = self.winfo_rootx() - top.winfo_rootx()
+        top_w = top.winfo_width()
+        top_h = top.winfo_height()
 
-        if y_abajo + alto_popup > top.winfo_height() - 10 and y_arriba >= 10:
-            y = y_arriba
+        if top_w > 0 and x_px + ancho_px > top_w - 8:
+            x_px = max(8, top_w - ancho_px - 8)
+        x_px = max(4, x_px)
+
+        y_abajo_px = self.winfo_rooty() - top.winfo_rooty() + self.winfo_height() + margen_px
+        y_arriba_px = self.winfo_rooty() - top.winfo_rooty() - alto_popup_px - margen_px
+
+        if top_h > 0 and y_abajo_px + alto_popup_px > top_h - 10 and y_arriba_px >= 10:
+            y_px = y_arriba_px
         else:
-            y = y_abajo
+            y_px = y_abajo_px
 
-        return x, y, ancho, alto_popup, filas_visibles
+        ancho_logico = max(190, int(round(ancho_px / escala)))
+        return x_px, y_px, ancho_logico, alto_popup_logico, filas_visibles
 
     def _abrir_dropdown(self, opciones):
         if not self.winfo_ismapped() or not self.winfo_viewable():
@@ -421,7 +453,7 @@ class ComboBuscable(ctk.CTkFrame):
         self._sin_coincidencias = len(self._filtradas_actuales) == 0
 
         top = self.winfo_toplevel()
-        x, y, ancho, alto_popup, filas_visibles = self._calcular_geometria_popup(
+        x_px, y_px, ancho_logico, alto_logico, filas_visibles = self._calcular_geometria_popup(
             top, len(self._filtradas_actuales)
         )
 
@@ -432,8 +464,8 @@ class ComboBuscable(ctk.CTkFrame):
                 border_width=2,
                 border_color="#214328",
                 corner_radius=10,
-                width=ancho,
-                height=alto_popup,
+                width=ancho_logico,
+                height=alto_logico,
             )
             self._popup.pack_propagate(False)
 
@@ -467,10 +499,11 @@ class ComboBuscable(ctk.CTkFrame):
 
             ComboBuscable._combos_abiertos.add(self)
         else:
-            self._popup.configure(width=ancho, height=alto_popup)
+            self._popup.configure(width=ancho_logico, height=alto_logico)
             self._listbox.configure(font=self._dropdown_font)
 
-        self._popup.place(x=x, y=y)
+        # Usar tk.Frame.place directamente para evitar el doble escalado DPI de CTkBaseClass.place
+        tk.Frame.place(self._popup, x=x_px, y=y_px)
         self._popup.lift()
 
         self._listbox.delete(0, "end")

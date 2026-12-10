@@ -1,27 +1,87 @@
-"""Gestión persistente del tamaño de fuente para Alfa Gas.
+"""Gestión persistente del tamaño de fuente e íconos para Alfa Gas.
 
-Ajusta exclusivamente la tipografía en vistas, modales y tablas Treeview
-sin modificar la geometría, anchos de columna, alturas de fila ni estructura visual.
+Ajusta la tipografía y el tamaño de los íconos vectoriales en vistas, modales y tablas Treeview
+sin modificar la estructura visual ni generar parpadeos al cambiar de escala.
 """
 
+from contextlib import contextmanager
+import ctypes
+from ctypes import wintypes
 import json
 import os
+import sys
+import tkinter as tk
 from tkinter import ttk
 import customtkinter as ctk
 from core.paths import CONFIG_DIR, UI_CONFIG_PATH
+from ui.iconos import obtener_icono, obtener_icono_menu
 
 _RUTA_CONFIG = UI_CONFIG_PATH
 
 OPCIONES_FUENTE = {
-    "pequena": {"etiqueta": "Pequeña", "delta": -2, "descripcion": "Compacta (-2 pt)"},
-    "normal": {"etiqueta": "Normal", "delta": 0, "descripcion": "Estándar (predeterminada)"},
-    "mediana": {"etiqueta": "Mediana", "delta": 1, "descripcion": "Lectura cómoda (+1 pt)"},
-    "grande": {"etiqueta": "Grande", "delta": 2, "descripcion": "Máxima legibilidad (+2 pt)"},
+    "pequena": {"etiqueta": "Pequeña", "delta": -2, "escala_icono": 0.88, "descripcion": "Compacta (-2 pt)"},
+    "normal": {"etiqueta": "Normal", "delta": 0, "escala_icono": 1.00, "descripcion": "Estándar (predeterminada)"},
+    "mediana": {"etiqueta": "Mediana", "delta": 1, "escala_icono": 1.15, "descripcion": "Lectura cómoda (+1 pt)"},
+    "grande": {"etiqueta": "Grande", "delta": 2, "escala_icono": 1.30, "descripcion": "Máxima legibilidad (+2 pt)"},
 }
 
 _CLAVE_POR_DEFECTO = "normal"
 _clave_actual = _CLAVE_POR_DEFECTO
 _cargado = False
+_user32 = None
+
+
+def _obtener_user32():
+    global _user32
+    if _user32 is not None:
+        return _user32
+    if sys.platform != "win32":
+        return None
+    try:
+        u32 = ctypes.windll.user32
+        u32.GetParent.argtypes = [wintypes.HWND]
+        u32.GetParent.restype = wintypes.HWND
+        u32.LockWindowUpdate.argtypes = [wintypes.HWND]
+        u32.LockWindowUpdate.restype = wintypes.BOOL
+        u32.RedrawWindow.argtypes = [wintypes.HWND, ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT]
+        u32.RedrawWindow.restype = wintypes.BOOL
+        _user32 = u32
+    except Exception:
+        _user32 = None
+    return _user32
+
+
+@contextmanager
+def pausar_redibujo(ventana):
+    """Agrupa múltiples actualizaciones visuales en un solo repintado sin parpadeo (Windows)."""
+    u32 = _obtener_user32()
+    if u32 is None or ventana is None:
+        yield
+        return
+
+    bloqueado = False
+    hwnd = 0
+    try:
+        if ventana.winfo_exists() and ventana.winfo_ismapped():
+            wid = ventana.winfo_id()
+            hwnd = u32.GetParent(wid) or wid
+            if hwnd and u32.LockWindowUpdate(hwnd):
+                bloqueado = True
+    except Exception:
+        bloqueado = False
+
+    try:
+        yield
+        if bloqueado and ventana.winfo_exists():
+            ventana.update_idletasks()
+    finally:
+        if bloqueado:
+            try:
+                u32.LockWindowUpdate(0)
+                # RDW_INVALIDATE (0x1) | RDW_ERASE (0x4) | RDW_ALLCHILDREN (0x80) | RDW_UPDATENOW (0x100)
+                u32.RedrawWindow(hwnd, None, None, 0x0001 | 0x0004 | 0x0080 | 0x0100)
+            except Exception:
+                pass
 
 
 def cargar_config_ui():
@@ -65,6 +125,10 @@ def obtener_clave_fuente():
 
 def obtener_delta_fuente():
     return OPCIONES_FUENTE[obtener_clave_fuente()]["delta"]
+
+
+def obtener_escala_icono():
+    return OPCIONES_FUENTE[obtener_clave_fuente()]["escala_icono"]
 
 
 def fuente_escalada(tamano_base, peso=None, familia="Arial", max_delta=None):
@@ -116,7 +180,14 @@ def _tupla_desde_base(base, delta, max_tam=None):
     return (fam, nuevo)
 
 
-def _aplicar_en_widget(widget, delta):
+def _escala_desde_delta(delta):
+    for info in OPCIONES_FUENTE.values():
+        if info["delta"] == delta:
+            return info["escala_icono"]
+    return max(0.85, min(1.35, 1.0 + delta * 0.12))
+
+
+def _aplicar_en_widget(widget, delta, escala_icono):
     # Widgets que optan por no escalar (ej. botones de vista previa fija)
     if getattr(widget, "_ignorar_escala_fuente", False):
         return
@@ -125,7 +196,9 @@ def _aplicar_en_widget(widget, delta):
     if isinstance(widget, ttk.Treeview):
         try:
             tam_tabla = max(10, 13 + delta)
-            widget.tag_configure("fila_seleccionada", font=("Arial", tam_tabla, "bold"))
+            if getattr(widget, "_tam_tag_sel", None) != tam_tabla:
+                widget.tag_configure("fila_seleccionada", font=("Arial", tam_tabla, "bold"))
+                widget._tam_tag_sel = tam_tabla
         except Exception:
             pass
         return
@@ -137,8 +210,10 @@ def _aplicar_en_widget(widget, delta):
         if widget._dropdown_fuente_base is not None:
             widget._dropdown_font = _tupla_desde_base(widget._dropdown_fuente_base, delta)
 
-    # 3. Widgets CustomTkinter con propiedad font
+    # 3. Widgets CustomTkinter con propiedad font y/o image vectorial
     if isinstance(widget, ctk.CTkBaseClass):
+        cambios = {}
+
         try:
             fuente_actual = widget.cget("font")
         except Exception:
@@ -162,16 +237,62 @@ def _aplicar_en_widget(widget, delta):
                         pass
 
                 nueva_tupla = _tupla_desde_base(base, delta_efectivo)
-                try:
-                    widget.configure(font=nueva_tupla)
-                except Exception:
-                    pass
+                if getattr(widget, "_fuente_aplicada", None) != nueva_tupla:
+                    cambios["font"] = nueva_tupla
+
+        if isinstance(widget, (ctk.CTkButton, ctk.CTkLabel)):
+            try:
+                img_actual = widget.cget("image")
+            except Exception:
+                img_actual = None
+
+            meta = getattr(img_actual, "_icono_meta", None) if img_actual is not None else None
+            if meta is not None:
+                base_icono = getattr(widget, "_icono_base", None)
+                if base_icono is None or base_icono[:-1] != meta[:-1]:
+                    widget._icono_base = meta
+                    base_icono = meta
+
+                escala_ef = escala_icono
+                if isinstance(widget, ctk.CTkButton) and escala_ef > 1.18:
+                    try:
+                        w_actual = widget.cget("width")
+                        txt_actual = (widget.cget("text") or "").strip()
+                        if txt_actual and isinstance(w_actual, (int, float)) and 0 < w_actual <= 135:
+                            escala_ef = 1.18
+                    except Exception:
+                        pass
+
+                tipo = base_icono[0]
+                if tipo == "ui":
+                    _, nombre, color, tam_base = base_icono
+                    nuevo_tam = max(12, int(round(tam_base * escala_ef)))
+                    nueva_img = obtener_icono(nombre, color, nuevo_tam)
+                elif tipo == "menu":
+                    _, clave, tam_base = base_icono
+                    nuevo_tam = max(48, int(round(tam_base * escala_ef)))
+                    nueva_img = obtener_icono_menu(clave, nuevo_tam)
+                else:
+                    nueva_img = None
+
+                if nueva_img is not None and nueva_img is not img_actual:
+                    cambios["image"] = nueva_img
+
+        if cambios:
+            try:
+                widget.configure(**cambios)
+                if "font" in cambios:
+                    widget._fuente_aplicada = cambios["font"]
+            except Exception:
+                pass
 
 
-def aplicar_fuente_en_arbol(raiz, delta=None):
-    """Recorre recursivamente un contenedor o ventana y escala únicamente sus fuentes."""
+def aplicar_fuente_en_arbol(raiz, delta=None, escala_icono=None):
+    """Recorre recursivamente un contenedor o ventana y escala fuentes e íconos."""
     if delta is None:
         delta = obtener_delta_fuente()
+    if escala_icono is None:
+        escala_icono = _escala_desde_delta(delta)
     if raiz is None:
         return
 
@@ -181,14 +302,14 @@ def aplicar_fuente_en_arbol(raiz, delta=None):
     except Exception:
         return
 
-    _aplicar_en_widget(raiz, delta)
+    _aplicar_en_widget(raiz, delta, escala_icono)
     try:
         hijos = raiz.winfo_children()
     except Exception:
         return
 
     for hijo in hijos:
-        aplicar_fuente_en_arbol(hijo, delta)
+        aplicar_fuente_en_arbol(hijo, delta, escala_icono)
 
 
 def aplicar_estilo_tablas_con_fuente(delta=None):
@@ -202,9 +323,36 @@ def aplicar_estilo_tablas_con_fuente(delta=None):
 
 
 def aplicar_fuente_global(app, clave=None):
-    """Guarda (si se indica) y aplica el tamaño de fuente a toda la aplicación sin alterar el layout."""
+    """Guarda (si se indica) y aplica el tamaño de fuente e íconos sin parpadeo."""
+    clave_previa = obtener_clave_fuente()
     if clave is not None:
+        if clave == clave_previa:
+            return
         guardar_config_ui(clave)
+
+    clave_nueva = obtener_clave_fuente()
     delta = obtener_delta_fuente()
+    escala_icono = obtener_escala_icono()
+
+    try:
+        from ui.widgets import ComboBuscable
+        ComboBuscable.cerrar_todos()
+    except Exception:
+        pass
+
     aplicar_estilo_tablas_con_fuente(delta)
-    aplicar_fuente_en_arbol(app, delta)
+
+    with pausar_redibujo(app):
+        vista_actual = getattr(app, "_vista_actual", None)
+        if vista_actual is not None:
+            aplicar_fuente_en_arbol(vista_actual, delta, escala_icono)
+            vista_actual._clave_fuente_aplicada = clave_nueva
+            # También actualiza cualquier modal Toplevel abierto
+            try:
+                for hijo in app.winfo_children():
+                    if isinstance(hijo, (tk.Toplevel, ctk.CTkToplevel)):
+                        aplicar_fuente_en_arbol(hijo, delta, escala_icono)
+            except Exception:
+                pass
+        else:
+            aplicar_fuente_en_arbol(app, delta, escala_icono)

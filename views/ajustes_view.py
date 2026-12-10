@@ -785,7 +785,7 @@ class AjustesView(ctk.CTkFrame):
 
         ctk.CTkLabel(
             card_header,
-            text="Se aplica a pantallas, modales y tablas sin alterar su estructura",
+            text="Se aplica a textos, íconos, modales y tablas sin alterar su estructura",
             font=("Arial", 13),
             text_color="#D5E8D4"
         ).pack(side="right", padx=20, pady=10)

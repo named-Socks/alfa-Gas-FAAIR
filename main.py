@@ -7,7 +7,9 @@ from ui.config_ui import (
     aplicar_fuente_en_arbol,
     aplicar_fuente_global,
     cargar_config_ui,
+    obtener_clave_fuente,
     obtener_delta_fuente,
+    pausar_redibujo,
 )
 from services.webhook_whatsapp import (
     iniciar_webhook_en_segundo_plano,
@@ -35,12 +37,16 @@ _REGISTRO_VISTAS = {
 class AlfaGasApp(ctk.CTk):
     def __init__(self):
         super().__init__()
+        try:
+            self.attributes("-alpha", 0.0)
+        except Exception:
+            pass
 
         self.title("Alfa Gas - Sistema Administrativo")
         self.geometry("1280x820")
         self.minsize(1100, 720)
         self.configure(fg_color="#E9ECEF")
-        self.after(0, lambda: self.state("zoomed"))
+        self._ultima_geom = None
 
         # Variables de sesión y BD
         self.db = BaseDatosLocal()
@@ -56,7 +62,7 @@ class AlfaGasApp(ctk.CTk):
 
         self.configurar_estilo_tablas()
 
-        self.contenedor = ctk.CTkFrame(self, fg_color="transparent")
+        self.contenedor = ctk.CTkFrame(self, fg_color="#E9ECEF", corner_radius=0)
         self.contenedor.pack(fill="both", expand=True)
         self.contenedor.grid_rowconfigure(0, weight=1)
         self.contenedor.grid_columnconfigure(0, weight=1)
@@ -64,6 +70,30 @@ class AlfaGasApp(ctk.CTk):
         self.vistas = {}
         self._vista_actual = None
         self.mostrar_pantalla("login")
+
+        self.bind("<Configure>", self._al_redimensionar_ventana)
+        self.update_idletasks()
+        try:
+            self.state("zoomed")
+        except Exception:
+            pass
+        self.after(20, self._mostrar_ventana_inicial)
+
+    def _mostrar_ventana_inicial(self):
+        try:
+            if self.state() != "zoomed":
+                self.state("zoomed")
+            self.attributes("-alpha", 1.0)
+        except Exception:
+            pass
+
+    def _al_redimensionar_ventana(self, event):
+        if event.widget is not self:
+            return
+        geom = (event.x, event.y, event.width, event.height)
+        if self._ultima_geom is not None and geom != self._ultima_geom:
+            ComboBuscable.cerrar_todos()
+        self._ultima_geom = geom
 
     def cambiar_tamano_fuente(self, clave):
         """Aplica y guarda el tamaño de fuente sin alterar la estructura ni las tablas."""
@@ -142,12 +172,16 @@ class AlfaGasApp(ctk.CTk):
         clase_vista = getattr(modulo, clase_nombre)
 
         vista = clase_vista(parent=self.contenedor, controller=self)
+        try:
+            if vista.cget("fg_color") == "transparent":
+                vista.configure(fg_color="#E9ECEF")
+        except Exception:
+            pass
         self.vistas[nombre_pantalla] = vista
-        vista.grid(row=0, column=0, sticky="nsew")
-        vista.grid_remove()
 
         if obtener_delta_fuente() != 0:
             aplicar_fuente_en_arbol(vista)
+        vista._clave_fuente_aplicada = obtener_clave_fuente()
         return vista
 
     def mostrar_pantalla(self, nombre_pantalla):
@@ -156,12 +190,22 @@ class AlfaGasApp(ctk.CTk):
         if vista is None:
             return
 
-        if self._vista_actual is not None and self._vista_actual is not vista:
-            self._vista_actual.grid_remove()
+        clave_actual = obtener_clave_fuente()
+        if getattr(vista, "_clave_fuente_aplicada", None) != clave_actual:
+            aplicar_fuente_en_arbol(vista)
+            vista._clave_fuente_aplicada = clave_actual
 
-        self._vista_actual = vista
-        vista.grid(row=0, column=0, sticky="nsew")
-        vista.tkraise()
+        vista_anterior = self._vista_actual
+        if vista_anterior is vista:
+            vista.tkraise()
+            return
+
+        with pausar_redibujo(self):
+            self._vista_actual = vista
+            vista.grid(row=0, column=0, sticky="nsew")
+            vista.tkraise()
+            if vista_anterior is not None:
+                vista_anterior.grid_remove()
 
     def _al_recibir_evento_whatsapp(self, tipo_evento, _payload):
         """Programa el refresco seguro de las vistas cargadas en el hilo principal de Tkinter."""
