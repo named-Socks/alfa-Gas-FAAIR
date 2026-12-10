@@ -830,7 +830,14 @@ class ClientesView(ctk.CTkFrame):
             LEFT JOIN entidad_federativa ef
                 ON ef.id_entidad_fede = m.id_entidad_fede
             LEFT JOIN prediccion p
-                ON p.id_cliente = c.id_cliente AND p.vigente = 1
+                ON p.id_prediccion = (
+                    SELECT p2.id_prediccion
+                    FROM prediccion p2
+                    WHERE p2.id_cliente = c.id_cliente
+                      AND p2.vigente = 1
+                    ORDER BY p2.fecha_estimada_agotamiento ASC, p2.id_prediccion DESC
+                    LIMIT 1
+                )
             WHERE {where_sql}
             ORDER BY c.id_cliente ASC
         """
@@ -838,6 +845,8 @@ class ClientesView(ctk.CTkFrame):
 
         for f in filas:
             iid = str(f["id_cliente"])
+            if iid in self._clientes_cache:
+                continue
             self._clientes_cache[iid] = f
             direccion_txt = armar_direccion(f)
             frec_txt = f"Cada {float(f['promedio_dias_consumo']):.0f} d" if f["promedio_dias_consumo"] else "Sin historial"

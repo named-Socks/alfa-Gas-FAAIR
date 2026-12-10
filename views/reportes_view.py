@@ -239,7 +239,8 @@ class ReportesView(ctk.CTkFrame):
         kpi_frame.pack(fill="x", padx=20, pady=(4, 10))
 
         self.lbl_total_pedidos = self._crear_tarjeta_kpi(kpi_frame, "Total de Pedidos", "0")
-        self.lbl_total_litros = self._crear_tarjeta_kpi(kpi_frame, "Litros / Unidades Vendidas", "0.00")
+        self.lbl_total_litros = self._crear_tarjeta_kpi(kpi_frame, "Litros Vendidos (Gas)", "0.00 L")
+        self.lbl_total_cilindros = self._crear_tarjeta_kpi(kpi_frame, "Cilindros Vendidos", "0 pzas")
         self.lbl_total_ingresos = self._crear_tarjeta_kpi(kpi_frame, "Total de Ingresos", "$0.00")
 
         # Tabla
@@ -249,7 +250,7 @@ class ReportesView(ctk.CTkFrame):
         scroll_y = ttk.Scrollbar(tabla_frame, orient="vertical")
         scroll_x = ttk.Scrollbar(tabla_frame, orient="horizontal")
 
-        columnas = ("estado", "municipio", "colonia", "calle", "pedidos", "litros", "ingresos", "ultima")
+        columnas = ("estado", "municipio", "colonia", "calle", "pedidos", "litros", "cilindros", "ingresos", "ultima")
         self.tabla = ttk.Treeview(
             tabla_frame,
             columns=columnas,
@@ -260,8 +261,11 @@ class ReportesView(ctk.CTkFrame):
         scroll_y.config(command=self.tabla.yview)
         scroll_x.config(command=self.tabla.xview)
 
-        encabezados = ["Estado", "Ciudad / Municipio", "Colonia", "Calle", "Pedidos", "Cantidad Vendida", "Total Ingresos", "Última venta"]
-        anchos = [145, 165, 195, 220, 95, 155, 155, 135]
+        encabezados = [
+            "Estado", "Ciudad / Municipio", "Colonia", "Calle",
+            "Pedidos", "Litros (Gas)", "Cilindros (pzas)", "Total Ingresos", "Última venta"
+        ]
+        anchos = [135, 155, 185, 210, 85, 125, 125, 145, 125]
 
         for col, texto, ancho in zip(columnas, encabezados, anchos):
             self.tabla.heading(col, text=texto)
@@ -322,7 +326,8 @@ class ReportesView(ctk.CTkFrame):
                 col.nombre_colonia AS colonia,
                 d.calle AS calle,
                 COUNT(DISTINCT p.id_pedido) AS total_pedidos,
-                COALESCE(SUM(dp.cantidad_litros), 0) AS total_cantidad,
+                COALESCE(SUM(CASE WHEN pr.tipo_producto = 'GAS_ESTACIONARIO' THEN dp.cantidad_litros ELSE 0 END), 0) AS total_litros,
+                COALESCE(SUM(CASE WHEN pr.tipo_producto = 'CILINDRO_PORTATIL' THEN dp.cantidad_litros ELSE 0 END), 0) AS total_piezas,
                 COALESCE(SUM(COALESCE(dp.subtotal, dp.cantidad_litros * COALESCE(dp.precio_unitario, pp.precio_producto))), 0) AS total_ingresos,
                 MAX(DATE(COALESCE(p.fecha_entrega_real, p.fecha_registro))) AS ultima_venta
             FROM pedido p
@@ -331,6 +336,7 @@ class ReportesView(ctk.CTkFrame):
             INNER JOIN municipio m ON col.id_municipio = m.id_municipio
             INNER JOIN entidad_federativa ef ON m.id_entidad_fede = ef.id_entidad_fede
             INNER JOIN detalle_pedido dp ON p.id_pedido = dp.id_pedido
+            INNER JOIN producto pr ON dp.id_producto = pr.id_producto
             LEFT JOIN precio_producto pp ON dp.id_precio = pp.id_precio
             WHERE p.estado_pedido = 'ENTREGADO'
               AND (%s IS NULL OR p.id_sucursal = %s)
@@ -376,16 +382,19 @@ class ReportesView(ctk.CTkFrame):
 
         filas = self.controller.db.consultar(query, params)
         suma_pedidos = 0
-        suma_cantidad = 0.0
+        suma_litros = 0.0
+        suma_piezas = 0
         suma_ingresos = 0.0
 
         for fila in filas:
-            cant = float(fila["total_cantidad"])
-            ing = float(fila["total_ingresos"])
-            ped = int(fila["total_pedidos"])
+            litros = float(fila["total_litros"] or 0)
+            piezas = int(round(float(fila["total_piezas"] or 0)))
+            ing = float(fila["total_ingresos"] or 0)
+            ped = int(fila["total_pedidos"] or 0)
 
             suma_pedidos += ped
-            suma_cantidad += cant
+            suma_litros += litros
+            suma_piezas += piezas
             suma_ingresos += ing
 
             registro = (
@@ -394,7 +403,8 @@ class ReportesView(ctk.CTkFrame):
                 fila["colonia"],
                 fila["calle"] or "—",
                 ped,
-                f"{cant:,.2f}",
+                f"{litros:,.2f} L" if litros > 0 else "0.00 L",
+                f"{piezas:,} pzas" if piezas != 1 else "1 pza",
                 f"${ing:,.2f}",
                 formatear_fecha(fila["ultima_venta"])
             )
@@ -402,7 +412,8 @@ class ReportesView(ctk.CTkFrame):
             self.tabla.insert("", "end", values=registro)
 
         self.lbl_total_pedidos.configure(text=str(suma_pedidos))
-        self.lbl_total_litros.configure(text=f"{suma_cantidad:,.2f}")
+        self.lbl_total_litros.configure(text=f"{suma_litros:,.2f} L")
+        self.lbl_total_cilindros.configure(text=f"{suma_piezas:,} {'pza' if suma_piezas == 1 else 'pzas'}")
         self.lbl_total_ingresos.configure(text=f"${suma_ingresos:,.2f}")
 
     def exportar_csv(self):
@@ -413,7 +424,10 @@ class ReportesView(ctk.CTkFrame):
         if ruta:
             with open(ruta, "w", newline="", encoding="utf-8-sig") as f:
                 writer = csv.writer(f)
-                writer.writerow(["Estado", "Ciudad", "Colonia", "Calle", "Pedidos", "Cantidad Vendida", "Total Ingresos", "Última venta"])
+                writer.writerow([
+                    "Estado", "Ciudad", "Colonia", "Calle",
+                    "Pedidos", "Litros (Gas)", "Cilindros (pzas)", "Total Ingresos", "Última venta"
+                ])
                 writer.writerows(self.datos_actuales)
             messagebox.showinfo("Exportado", "Reporte guardado correctamente.")
 

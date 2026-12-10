@@ -1,6 +1,6 @@
 import customtkinter as ctk
 from tkinter import ttk, messagebox
-from core.database import formatear_fecha, texto_a_fecha, armar_direccion
+from core.database import formatear_fecha, texto_a_fecha, armar_direccion, formatear_cantidad_productos
 from core.excepciones import ValidacionError
 from ui.widgets import SelectorFecha, ComboBuscable, TooltipTabla, vincular_busqueda_con_espera
 from ui.iconos import obtener_icono, obtener_logo_alfa
@@ -183,7 +183,7 @@ class HistorialView(ctk.CTkFrame):
             "Folio", "Fecha entrega", "Cliente", "Dirección de entrega",
             "Cantidad surtida", "Origen", "Monto total"
         ]
-        anchos = [115, 175, 210, 290, 150, 130, 150]
+        anchos = [115, 175, 210, 290, 165, 130, 150]
         for col, texto, ancho in zip(columnas, encabezados, anchos):
             self.tabla.heading(col, text=texto)
             self.tabla.column(col, anchor="center", width=ancho, minwidth=ancho)
@@ -259,8 +259,8 @@ class HistorialView(ctk.CTkFrame):
                 col.codigo_postal,
                 m.nombre_municipio,
                 ef.nombre_entidad_fede,
-                MAX(pr.tipo_producto) AS tipo_producto,
-                COALESCE(SUM(dp.cantidad_litros), 0) AS total_cantidad,
+                COALESCE(SUM(CASE WHEN pr.tipo_producto = 'GAS_ESTACIONARIO' THEN dp.cantidad_litros ELSE 0 END), 0) AS total_litros,
+                COALESCE(SUM(CASE WHEN pr.tipo_producto = 'CILINDRO_PORTATIL' THEN dp.cantidad_litros ELSE 0 END), 0) AS total_piezas,
                 COALESCE(SUM(COALESCE(dp.subtotal, dp.cantidad_litros * COALESCE(dp.precio_unitario, pp.precio_producto))), 0) AS total_monto,
                 p.origen_pedido
             FROM pedido p
@@ -280,7 +280,7 @@ class HistorialView(ctk.CTkFrame):
         """
 
         for fila in self.controller.db.consultar(query, tuple(params)):
-            unidad = "L" if fila["tipo_producto"] == "GAS_ESTACIONARIO" else "pzas"
+            cantidad_txt = formatear_cantidad_productos(fila["total_litros"], fila["total_piezas"])
             self.tabla.insert(
                 "",
                 "end",
@@ -289,7 +289,7 @@ class HistorialView(ctk.CTkFrame):
                     formatear_fecha(fila["fecha_venta"], "%d/%m/%Y %H:%M"),
                     fila["nombre_cliente"],
                     armar_direccion(fila),
-                    f"{float(fila['total_cantidad'] or 0):.2f} {unidad}",
+                    cantidad_txt,
                     fila["origen_pedido"],
                     f"${float(fila['total_monto'] or 0):,.2f}",
                 ),

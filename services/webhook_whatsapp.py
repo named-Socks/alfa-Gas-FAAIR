@@ -182,21 +182,6 @@ class BotWhatsAppAlfaGas:
         )
         return filas[0] if filas else None
 
-    def _generar_folio_siguiente(self):
-        filas = self.db.consultar("SELECT folio FROM pedido ORDER BY id_pedido DESC LIMIT 50")
-        mayor = 0
-        for f in filas:
-            m = re.search(r"(\d+)$", str(f.get("folio") or ""))
-            if m:
-                mayor = max(mayor, int(m.group(1)))
-        num = mayor + 1
-        while True:
-            folio = f"PED-{num:04d}"
-            existe = self.db.consultar("SELECT 1 FROM pedido WHERE folio = %s", (folio,))
-            if not existe:
-                return folio
-            num += 1
-
     def _actualizar_resultado_recordatorio(self, id_cliente, resultado):
         """Marca el último recordatorio enviado al cliente como ACEPTO o RECHAZO."""
         self.db.ejecutar(
@@ -1221,36 +1206,28 @@ class BotWhatsAppAlfaGas:
         precio = float(prod["precio_producto"])
         metodo = sesion["metodo_pago"]
         id_dir = sesion.get("id_direccion_entrega") or cliente["id_direccion"]
-        folio = self._generar_folio_siguiente()
 
-        id_pedido = self.db.ejecutar(
-            """
-            INSERT INTO pedido (
-                folio, id_cliente, id_sucursal, id_direccion_entrega,
-                metodo_pago, estado_pedido, origen_pedido
-            )
-            VALUES (%s, %s, %s, %s, %s, 'REGISTRADO', 'WHATSAPP')
-            """,
-            (folio, cliente["id_cliente"], cliente["id_sucursal"], id_dir, metodo)
+        ok, id_pedido, folio, err_msg = self.db.crear_pedido_con_detalle(
+            id_cliente=cliente["id_cliente"],
+            id_sucursal=cliente["id_sucursal"],
+            id_direccion_entrega=id_dir,
+            id_producto=prod["id_producto"],
+            id_precio=prod["id_precio"],
+            cantidad=cant,
+            precio_unitario=precio,
+            metodo_pago=metodo,
+            estado_pedido="REGISTRADO",
+            origen_pedido="WHATSAPP",
         )
 
-        if not id_pedido:
+        if not ok or not id_pedido:
+            print(f"[Bot] Error al registrar pedido atómico: {err_msg}")
             self._limpiar_sesion(tel_10)
             self.wa.enviar_texto(
                 remitente,
                 "⚠️ Ocurrió un problema al guardar tu pedido en sistema. Inténtalo de nuevo en un momento."
             )
             return
-
-        self.db.ejecutar(
-            """
-            INSERT INTO detalle_pedido (
-                id_pedido, id_producto, id_precio, cantidad_litros, precio_unitario
-            )
-            VALUES (%s, %s, %s, %s, %s)
-            """,
-            (id_pedido, prod["id_producto"], prod["id_precio"], cant, precio)
-        )
 
         self.db.ejecutar(
             """

@@ -1,9 +1,10 @@
 ﻿import os
+import re
 import json
 import shutil
 import subprocess
 import unicodedata
-from datetime import datetime
+from datetime import date, datetime
 import mysql.connector
 from mysql.connector import Error, pooling
 import bcrypt
@@ -55,6 +56,22 @@ def texto_a_fecha(texto):
         return datetime.strptime(texto, "%d/%m/%Y").strftime("%Y-%m-%d")
     except ValueError as e:
         raise ValidacionError("Formato de fecha inválido (usa dd/mm/aaaa).", detalle=str(e)) from e
+
+
+def formatear_cantidad_productos(litros=0, piezas=0):
+    """Formatea litros de gas estacionario y piezas de cilindros sin mezclar unidades."""
+    l_val = float(litros or 0)
+    p_val = float(piezas or 0)
+    partes = []
+    if l_val > 0:
+        partes.append(f"{l_val:,.2f} L")
+    if p_val > 0:
+        if p_val.is_integer():
+            p_int = int(p_val)
+            partes.append(f"{p_int:,} {'pza' if p_int == 1 else 'pzas'}")
+        else:
+            partes.append(f"{p_val:,.2f} pzas")
+    return " + ".join(partes) if partes else "0"
 
 
 def _abreviar_via(texto):
@@ -293,6 +310,118 @@ class BaseDatosLocal:
                 cursor.close()
                 conexion.close()
         return None
+
+    def crear_pedido_con_detalle(
+        self,
+        id_cliente,
+        id_sucursal,
+        id_direccion_entrega,
+        id_producto,
+        id_precio,
+        cantidad,
+        precio_unitario,
+        metodo_pago="EFECTIVO",
+        estado_pedido="REGISTRADO",
+        origen_pedido="ADMIN",
+        marcar_entregado_ahora=False,
+    ):
+        """Inserta pedido y detalle_pedido en una sola transacción atómica con folio único."""
+        conexion = self.conectar()
+        if not conexion:
+            return False, None, None, "No se pudo conectar a la base de datos."
+
+        cursor = conexion.cursor()
+        try:
+            cursor.execute("SELECT folio FROM pedido ORDER BY id_pedido DESC LIMIT 50")
+            mayor = 0
+            for (folio_ex,) in cursor.fetchall():
+                m = re.search(r"(\d+)$", str(folio_ex or ""))
+                if m:
+                    mayor = max(mayor, int(m.group(1)))
+
+            num = mayor + 1
+            id_pedido = None
+            folio = None
+
+            for _ in range(15):
+                while True:
+                    candidato = f"PED-{num:04d}"
+                    cursor.execute("SELECT 1 FROM pedido WHERE folio = %s LIMIT 1", (candidato,))
+                    if not cursor.fetchone():
+                        break
+                    num += 1
+
+                try:
+                    if marcar_entregado_ahora or estado_pedido == "ENTREGADO":
+                        cursor.execute(
+                            """
+                            INSERT INTO pedido (
+                                folio, id_cliente, id_sucursal, id_direccion_entrega,
+                                metodo_pago, estado_pedido, origen_pedido, fecha_entrega_real
+                            )
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, NOW())
+                            """,
+                            (
+                                candidato,
+                                id_cliente,
+                                id_sucursal,
+                                id_direccion_entrega,
+                                metodo_pago,
+                                estado_pedido,
+                                origen_pedido,
+                            ),
+                        )
+                    else:
+                        cursor.execute(
+                            """
+                            INSERT INTO pedido (
+                                folio, id_cliente, id_sucursal, id_direccion_entrega,
+                                metodo_pago, estado_pedido, origen_pedido
+                            )
+                            VALUES (%s, %s, %s, %s, %s, %s, %s)
+                            """,
+                            (
+                                candidato,
+                                id_cliente,
+                                id_sucursal,
+                                id_direccion_entrega,
+                                metodo_pago,
+                                estado_pedido,
+                                origen_pedido,
+                            ),
+                        )
+                    id_pedido = cursor.lastrowid
+                    folio = candidato
+                    break
+                except Error as e_dup:
+                    if getattr(e_dup, "errno", None) == 1062 and "uk_pedido_folio" in str(e_dup):
+                        num += 1
+                        continue
+                    raise
+
+            if not id_pedido:
+                conexion.rollback()
+                return False, None, None, "No se pudo generar un folio único para el pedido."
+
+            cursor.execute(
+                """
+                INSERT INTO detalle_pedido (
+                    id_pedido, id_producto, id_precio, cantidad_litros, precio_unitario
+                )
+                VALUES (%s, %s, %s, %s, %s)
+                """,
+                (id_pedido, id_producto, id_precio, cantidad, precio_unitario),
+            )
+
+            conexion.commit()
+            return True, id_pedido, folio, None
+        except Error as e:
+            conexion.rollback()
+            print(f"Error al crear pedido atómico en MySQL: {e}")
+            return False, None, None, f"Error al registrar pedido en MySQL: {e}"
+        finally:
+            cursor.close()
+            conexion.close()
 
     def _comprobar_password(self, contrasena_plana, pass_bd):
         """Compara una contraseña escrita contra texto plano o hash bcrypt."""

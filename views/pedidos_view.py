@@ -1,7 +1,6 @@
-import re
 import customtkinter as ctk
 from tkinter import ttk, messagebox
-from core.database import armar_direccion
+from core.database import armar_direccion, formatear_cantidad_productos
 from core.excepciones import ValidacionError
 from core.validaciones import MAX_LITROS_PEDIDO, MAX_PIEZAS_PEDIDO, validar_cantidad_pedido
 from ui.widgets import ComboBuscable, TooltipTabla, centrar_modal, vincular_busqueda_con_espera
@@ -319,15 +318,6 @@ class ModalNuevoPedido(ctk.CTkToplevel):
             self.lbl_error.configure(text=str(e))
             self.lbl_total.configure(text="Total estimado: $0.00")
 
-    def _generar_siguiente_folio(self, cursor):
-        cursor.execute("SELECT folio FROM pedido ORDER BY id_pedido DESC LIMIT 50")
-        mayor = 0
-        for (folio,) in cursor.fetchall():
-            coincidencia = re.search(r"(\d+)$", str(folio or ""))
-            if coincidencia:
-                mayor = max(mayor, int(coincidencia.group(1)))
-        return f"PED-{mayor + 1:04d}"
-
     def guardar(self):
         cli = self._clientes_map.get(self.combo_cliente.get())
         if not cli:
@@ -354,100 +344,66 @@ class ModalNuevoPedido(ctk.CTkToplevel):
             return
         self.lbl_error.configure(text="")
 
-        conexion = self.db.conectar()
-        if not conexion:
-            self.lbl_error.configure(text="No se pudo conectar a la base de datos.")
+        id_suc = cli["id_sucursal"] or self.id_sucursal or 1
+        ok, id_pedido, folio, err_msg = self.db.crear_pedido_con_detalle(
+            id_cliente=cli["id_cliente"],
+            id_sucursal=id_suc,
+            id_direccion_entrega=cli["id_direccion"],
+            id_producto=prod["id_producto"],
+            id_precio=prod["id_precio"],
+            cantidad=cantidad,
+            precio_unitario=precio_unit,
+            metodo_pago="EFECTIVO",
+            estado_pedido=estado,
+            origen_pedido="ADMIN",
+            marcar_entregado_ahora=(estado == "ENTREGADO"),
+        )
+        if not ok or not id_pedido:
+            self.lbl_error.configure(text=err_msg or "No se pudo registrar el pedido.")
             return
 
-        cursor = conexion.cursor()
+        # Cerrar predicción vigente cumplida y recalcular probabilidad Naive Bayes
         try:
-            folio = self._generar_siguiente_folio(cursor)
-            id_suc = cli["id_sucursal"] or self.id_sucursal or 1
+            ServicioPrediccionNaiveBayes(self.db).registrar_pedido_y_recalcular(
+                cli["id_cliente"], prod["id_producto"], id_pedido
+            )
+        except Exception as e_pred:
+            print(f"[Pedidos] Error recalculando Naive Bayes al crear pedido: {e_pred}")
 
-            if estado == "ENTREGADO":
-                cursor.execute(
-                    """
-                    INSERT INTO pedido (
-                        folio, id_cliente, id_sucursal, id_direccion_entrega,
-                        estado_pedido, origen_pedido, fecha_entrega_real
-                    )
-                    VALUES (%s, %s, %s, %s, %s, 'ADMIN', NOW())
-                    """,
-                    (folio, cli["id_cliente"], id_suc, cli["id_direccion"], estado)
-                )
-            else:
-                cursor.execute(
-                    """
-                    INSERT INTO pedido (
-                        folio, id_cliente, id_sucursal, id_direccion_entrega,
-                        estado_pedido, origen_pedido
-                    )
-                    VALUES (%s, %s, %s, %s, %s, 'ADMIN')
-                    """,
-                    (folio, cli["id_cliente"], id_suc, cli["id_direccion"], estado)
-                )
-
-            id_pedido = cursor.lastrowid
-            cursor.execute(
+        aviso_wa = ""
+        tel_cli = cli.get("telefono_whatsapp_cliente")
+        if tel_cli:
+            total = round(cantidad * precio_unit, 2)
+            unidad = "L" if prod["tipo_producto"] == "GAS_ESTACIONARIO" else "pza(s)"
+            texto_wa = (
+                f"🔥 *Alfa Gas — Pedido registrado*\n\n"
+                f"¡Hola, *{cli['nombre_cliente']}*! Tu pedido ha sido registrado en sistema.\n"
+                f"• *Folio:* `{folio}`\n"
+                f"• *Producto:* {prod['nombre_producto']} ({cantidad:g} {unidad})\n"
+                f"• *Total:* *${total:,.2f}*\n"
+                f"• *Estatus:* {estado}"
+            )
+            ok_wa, msg_wa, _ = self.wa.enviar_texto(tel_cli, texto_wa)
+            self.db.ejecutar(
                 """
-                INSERT INTO detalle_pedido (
-                    id_pedido, id_producto, id_precio, cantidad_litros, precio_unitario
+                INSERT INTO notificacion (
+                    id_cliente, id_pedido, tipo_notificacion, estado_envio, resultado_notificacion
                 )
-                VALUES (%s, %s, %s, %s, %s)
+                VALUES (%s, %s, 'CONFIRMACION_PEDIDO', %s, 'SIN_RESPUESTA')
                 """,
-                (id_pedido, prod["id_producto"], prod["id_precio"], cantidad, precio_unit)
+                (cli["id_cliente"], id_pedido, "ENVIADO" if ok_wa else "FALLIDO")
+            )
+            aviso_wa = (
+                "\n\n📲 Confirmación enviada por WhatsApp."
+                if ok_wa else f"\n\n⚠️ No se pudo enviar WhatsApp: {msg_wa}"
             )
 
-            conexion.commit()
-
-            # Cerrar predicción vigente cumplida y recalcular probabilidad Naive Bayes
-            try:
-                ServicioPrediccionNaiveBayes(self.db).registrar_pedido_y_recalcular(
-                    cli["id_cliente"], prod["id_producto"], id_pedido
-                )
-            except Exception as e_pred:
-                print(f"[Pedidos] Error recalculando Naive Bayes al crear pedido: {e_pred}")
-
-            aviso_wa = ""
-            tel_cli = cli.get("telefono_whatsapp_cliente")
-            if tel_cli:
-                total = round(cantidad * precio_unit, 2)
-                unidad = "L" if prod["tipo_producto"] == "GAS_ESTACIONARIO" else "pza(s)"
-                texto_wa = (
-                    f"🔥 *Alfa Gas — Pedido registrado*\n\n"
-                    f"¡Hola, *{cli['nombre_cliente']}*! Tu pedido ha sido registrado en sistema.\n"
-                    f"• *Folio:* `{folio}`\n"
-                    f"• *Producto:* {prod['nombre_producto']} ({cantidad:g} {unidad})\n"
-                    f"• *Total:* *${total:,.2f}*\n"
-                    f"• *Estatus:* {estado}"
-                )
-                ok_wa, msg_wa, _ = self.wa.enviar_texto(tel_cli, texto_wa)
-                self.db.ejecutar(
-                    """
-                    INSERT INTO notificacion (
-                        id_cliente, id_pedido, tipo_notificacion, estado_envio, resultado_notificacion
-                    )
-                    VALUES (%s, %s, 'CONFIRMACION_PEDIDO', %s, 'SIN_RESPUESTA')
-                    """,
-                    (cli["id_cliente"], id_pedido, "ENVIADO" if ok_wa else "FALLIDO")
-                )
-                aviso_wa = (
-                    "\n\n📲 Confirmación enviada por WhatsApp."
-                    if ok_wa else f"\n\n⚠️ No se pudo enviar WhatsApp: {msg_wa}"
-                )
-
-            self.destroy()
-            self.al_guardar()
-            messagebox.showinfo(
-                "Pedido registrado",
-                f"El pedido {folio} para {cli['nombre_cliente']} se registró correctamente.{aviso_wa}"
-            )
-        except Exception as e:
-            conexion.rollback()
-            self.lbl_error.configure(text=f"Error al registrar pedido en MySQL: {e}")
-        finally:
-            cursor.close()
-            conexion.close()
+        self.destroy()
+        self.al_guardar()
+        messagebox.showinfo(
+            "Pedido registrado",
+            f"El pedido {folio} para {cli['nombre_cliente']} se registró correctamente.{aviso_wa}"
+        )
 
 
 class PedidosView(ctk.CTkFrame):
@@ -694,7 +650,7 @@ class PedidosView(ctk.CTkFrame):
         scroll_x.config(command=self.tabla.xview)
 
         encabezados = ["Folio", "Fecha / Hora", "Cliente", "Dirección de entrega", "Cantidad", "Monto total", "Origen", "Estatus"]
-        anchos = [100, 155, 195, 290, 115, 120, 110, 125]
+        anchos = [100, 155, 195, 290, 145, 120, 110, 125]
 
         for col, texto, ancho in zip(columnas, encabezados, anchos):
             self.tabla.heading(col, text=texto)
@@ -749,8 +705,8 @@ class PedidosView(ctk.CTkFrame):
                 d.calle, d.num_exterior, d.num_interior,
                 col.nombre_colonia, col.codigo_postal,
                 m.nombre_municipio, ef.nombre_entidad_fede,
-                COALESCE(SUM(dp.cantidad_litros), 0) AS cantidad_total,
-                MAX(pr.tipo_producto) AS tipo_producto,
+                COALESCE(SUM(CASE WHEN pr.tipo_producto = 'GAS_ESTACIONARIO' THEN dp.cantidad_litros ELSE 0 END), 0) AS total_litros,
+                COALESCE(SUM(CASE WHEN pr.tipo_producto = 'CILINDRO_PORTATIL' THEN dp.cantidad_litros ELSE 0 END), 0) AS total_piezas,
                 COALESCE(SUM(COALESCE(dp.subtotal, dp.cantidad_litros * COALESCE(dp.precio_unitario, pp.precio_producto))), 0) AS monto_total,
                 p.origen_pedido,
                 p.estado_pedido
@@ -791,14 +747,14 @@ class PedidosView(ctk.CTkFrame):
         """
 
         for fila in self.controller.db.consultar(query, params):
-            unidad = "L" if fila["tipo_producto"] == "GAS_ESTACIONARIO" else "pzas"
+            cantidad_txt = formatear_cantidad_productos(fila["total_litros"], fila["total_piezas"])
             direccion_txt = armar_direccion(fila)
             item_id = self.tabla.insert("", "end", values=(
                 fila["folio"],
                 fila["fecha_fmt"],
                 fila["nombre_cliente"],
                 direccion_txt,
-                f"{float(fila['cantidad_total']):.2f} {unidad}",
+                cantidad_txt,
                 f"${float(fila['monto_total']):,.2f}",
                 fila["origen_pedido"],
                 fila["estado_pedido"]
