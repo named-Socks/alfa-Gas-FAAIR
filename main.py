@@ -1,7 +1,17 @@
 import importlib
+import os
+import sys
+
+# En ejecutables Windows sin consola (--windowed), stdout/stderr son None y Flask/print fallarían
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w", encoding="utf-8")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
 import customtkinter as ctk
 from tkinter import ttk
 from core.database import BaseDatosLocal
+from core.paths import ICON_PATH
 from ui.widgets import ComboBuscable
 from ui.config_ui import (
     aplicar_fuente_en_arbol,
@@ -43,6 +53,11 @@ class AlfaGasApp(ctk.CTk):
             pass
 
         self.title("Alfa Gas - Sistema Administrativo")
+        if os.path.exists(ICON_PATH):
+            try:
+                self.iconbitmap(ICON_PATH)
+            except Exception:
+                pass
         self.geometry("1280x820")
         self.minsize(1100, 720)
         self.configure(fg_color="#E9ECEF")

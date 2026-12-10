@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 whatsapp_config.json
 config/whatsapp_config.json
+build/

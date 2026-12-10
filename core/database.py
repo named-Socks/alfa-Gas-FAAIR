@@ -8,7 +8,7 @@ from datetime import date, datetime
 import mysql.connector
 from mysql.connector import Error, pooling
 import bcrypt
-from core.paths import RESPALDOS_DIR
+from core.paths import CONFIG_DIR, DB_CONFIG_PATH, RESPALDOS_DIR
 from core.excepciones import (
     AlfaGasError,
     AutenticacionError,
@@ -140,10 +140,15 @@ class BaseDatosLocal:
     _pool_contador = 0
 
     def __init__(self):
-        self.host = "localhost"
-        self.database = "faair_alfa_gas"
-        self.user = "root"
-        self.password = ""
+        cfg = self._cargar_o_crear_config_bd()
+        self.host = os.environ.get("ALFAGAS_DB_HOST", cfg["host"])
+        try:
+            self.port = int(os.environ.get("ALFAGAS_DB_PORT", cfg["port"]))
+        except (TypeError, ValueError):
+            self.port = 3306
+        self.database = os.environ.get("ALFAGAS_DB_NAME", cfg["database"])
+        self.user = os.environ.get("ALFAGAS_DB_USER", cfg["user"])
+        self.password = os.environ.get("ALFAGAS_DB_PASSWORD", cfg["password"])
         self.ultimo_error = None
         self._pool = None
         self._cache_zonas = None
@@ -151,6 +156,32 @@ class BaseDatosLocal:
         self.carpeta_respaldos = RESPALDOS_DIR
         os.makedirs(self.carpeta_respaldos, exist_ok=True)
         self.archivo_estado_backup = os.path.join(self.carpeta_respaldos, "ultimo_respaldo.json")
+
+    @staticmethod
+    def _cargar_o_crear_config_bd():
+        """Carga la configuración de conexión MySQL desde config/db_config.json o crea el archivo por defecto."""
+        default_cfg = {
+            "host": "localhost",
+            "port": 3306,
+            "database": "faair_alfa_gas",
+            "user": "root",
+            "password": "",
+        }
+        try:
+            os.makedirs(CONFIG_DIR, exist_ok=True)
+            if not os.path.exists(DB_CONFIG_PATH):
+                with open(DB_CONFIG_PATH, "w", encoding="utf-8") as f:
+                    json.dump(default_cfg, f, ensure_ascii=False, indent=2)
+                return default_cfg
+            with open(DB_CONFIG_PATH, "r", encoding="utf-8") as f:
+                datos = json.load(f)
+            if not isinstance(datos, dict):
+                return default_cfg
+            for k, v in default_cfg.items():
+                datos.setdefault(k, v)
+            return datos
+        except Exception:
+            return default_cfg
 
     def _obtener_pool(self):
         if self._pool is None:
@@ -160,9 +191,11 @@ class BaseDatosLocal:
                 pool_size=6,
                 pool_reset_session=True,
                 host=self.host,
+                port=self.port,
                 database=self.database,
                 user=self.user,
                 password=self.password,
+                use_pure=True,
             )
         return self._pool
 
@@ -1088,7 +1121,18 @@ class BaseDatosLocal:
             ruta = shutil.which(herramienta)
             if ruta:
                 return ruta
-        for ruta_xampp in ("/opt/lampp/bin/mysqldump", "/opt/lampp/bin/mariadb-dump"):
+        rutas_conocidas = (
+            r"C:\xampp\mysql\bin\mysqldump.exe",
+            r"C:\xampp\mysql\bin\mariadb-dump.exe",
+            r"C:\Program Files\MySQL\MySQL Server 8.4\bin\mysqldump.exe",
+            r"C:\Program Files\MySQL\MySQL Server 8.0\bin\mysqldump.exe",
+            r"C:\Program Files\MariaDB 11.4\bin\mariadb-dump.exe",
+            r"C:\Program Files\MariaDB 10.11\bin\mariadb-dump.exe",
+            r"C:\Program Files\MariaDB 10.4\bin\mysqldump.exe",
+            "/opt/lampp/bin/mysqldump",
+            "/opt/lampp/bin/mariadb-dump",
+        )
+        for ruta_xampp in rutas_conocidas:
             if os.path.exists(ruta_xampp):
                 return ruta_xampp
         return None
@@ -1101,13 +1145,14 @@ class BaseDatosLocal:
         comando = [
             mysqldump,
             f"-h{self.host}",
+            f"-P{self.port}",
             f"-u{self.user}",
             "--triggers",
             "--single-transaction",
             self.database,
         ]
         if self.password:
-            comando.insert(3, f"-p{self.password}")
+            comando.insert(4, f"-p{self.password}")
 
         try:
             with open(ruta_destino, "w", encoding="utf-8") as archivo_sql:
