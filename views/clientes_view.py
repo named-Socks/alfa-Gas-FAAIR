@@ -611,6 +611,21 @@ class ClientesView(ctk.CTkFrame):
 
         ctk.CTkButton(
             fila2,
+            text=" Editar",
+            image=obtener_icono("edit", "#FFFFFF", 18),
+            compound="left",
+            width=124,
+            height=44,
+            fg_color="#1E40AF",
+            hover_color="#1E3A8A",
+            text_color="#FFFFFF",
+            font=("Arial", 16, "bold"),
+            corner_radius=10,
+            command=self._abrir_editar_seleccionado
+        ).grid(row=0, column=4, padx=6)
+
+        ctk.CTkButton(
+            fila2,
             text=" Nuevo cliente",
             image=obtener_icono("plus", "#FFFFFF", 18),
             compound="left",
@@ -622,7 +637,7 @@ class ClientesView(ctk.CTkFrame):
             font=("Arial", 16, "bold"),
             corner_radius=10,
             command=self._abrir_nuevo_cliente
-        ).grid(row=0, column=4, padx=(6, 0))
+        ).grid(row=0, column=5, padx=(6, 0))
 
         # Contenedor de tabla
         tabla_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
@@ -631,8 +646,7 @@ class ClientesView(ctk.CTkFrame):
         scroll_y = ttk.Scrollbar(tabla_frame, orient="vertical")
         scroll_x = ttk.Scrollbar(tabla_frame, orient="horizontal")
 
-        columnas = ("id", "nombre", "telefono", "direccion", "frecuencia", "ultima", "proxima", "estatus", "accion")
-        self._col_editar_id = f"#{len(columnas)}"
+        columnas = ("id", "nombre", "telefono", "direccion", "frecuencia", "ultima", "proxima", "estatus")
         self.tabla = ttk.Treeview(
             tabla_frame,
             columns=columnas,
@@ -645,16 +659,14 @@ class ClientesView(ctk.CTkFrame):
 
         encabezados = [
             "ID", "Nombre del cliente", "Teléfono", "Dirección vigente",
-            "Frecuencia", "Último pedido", "Próximo estimado", "Estatus", "Acción"
+            "Frecuencia", "Último pedido", "Próximo estimado", "Estatus"
         ]
-        anchos = [65, 210, 135, 275, 130, 140, 160, 195, 115]
+        anchos = [65, 235, 135, 355, 130, 140, 160, 195]
         for col, texto, ancho in zip(columnas, encabezados, anchos):
             self.tabla.heading(col, text=texto)
             self.tabla.column(col, anchor="center", width=ancho, minwidth=ancho)
 
-        self.tabla.bind("<ButtonRelease-1>", self._al_clic_tabla)
         self.tabla.bind("<Double-1>", self._al_doble_clic_tabla)
-        self.tabla.bind("<Motion>", self._al_mover_mouse_tabla)
 
         scroll_y.pack(side="right", fill="y")
         scroll_x.pack(side="bottom", fill="x")
@@ -667,23 +679,16 @@ class ClientesView(ctk.CTkFrame):
         self.controller.id_sucursal_actual = None
         self.controller.mostrar_pantalla("login")
 
-    def _al_mover_mouse_tabla(self, event):
-        region = self.tabla.identify_region(event.x, event.y)
-        col = self.tabla.identify_column(event.x)
-        if region == "cell" and col == self._col_editar_id:
-            self.tabla.configure(cursor="hand2")
-        else:
-            self.tabla.configure(cursor="")
-
-    def _al_clic_tabla(self, event):
-        region = self.tabla.identify_region(event.x, event.y)
-        if region != "cell":
+    def _abrir_editar_seleccionado(self):
+        seleccion = self.tabla.selection()
+        if not seleccion:
+            messagebox.showinfo(
+                "Editar cliente",
+                "Selecciona primero un cliente en la tabla para editar sus datos.",
+                parent=self,
+            )
             return
-        col = self.tabla.identify_column(event.x)
-        if col == self._col_editar_id:
-            iid = self.tabla.identify_row(event.y)
-            if iid:
-                self._abrir_editar_cliente(iid)
+        self._abrir_editar_cliente(seleccion[0])
 
     def _al_doble_clic_tabla(self, event):
         if self.tabla.identify_region(event.x, event.y) != "cell":
@@ -849,7 +854,6 @@ class ClientesView(ctk.CTkFrame):
                     formatear_fecha(f["fecha_ultimo_ped"]),
                     formatear_fecha(f["fecha_estimada_agotamiento"]),
                     f["estado_cliente"],
-                    "Editar",
                 ),
             )
 

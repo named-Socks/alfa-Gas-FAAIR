@@ -656,13 +656,24 @@ class PedidosView(ctk.CTkFrame):
             command=self._abrir_modal_nuevo_pedido
         ).pack(side="right", padx=(10, 16), pady=10)
 
-        self.lbl_precio = ctk.CTkLabel(
+        precio_badge = ctk.CTkFrame(
             accion_bar,
-            text="Precio por litro: $00.00",
-            font=("Arial", 16, "bold"),
-            text_color="#214328"
+            fg_color="#E8F5E9",
+            border_width=2,
+            border_color="#214328",
+            corner_radius=10
         )
-        self.lbl_precio.pack(side="right", padx=14, pady=10)
+        precio_badge.pack(side="right", padx=(10, 8), pady=10)
+
+        self.lbl_precio = ctk.CTkLabel(
+            precio_badge,
+            image=obtener_icono("dollar", "#214328", 18),
+            compound="left",
+            text=" Precio por litro: $00.00",
+            font=("Arial", 17, "bold"),
+            text_color="#18321E"
+        )
+        self.lbl_precio.pack(padx=14, pady=8)
 
         # Tabla con scrollbars
         tabla_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
@@ -721,7 +732,7 @@ class PedidosView(ctk.CTkFrame):
     def cargar_datos(self):
         precio = self.controller.db.obtener_precio_vigente()
         self.lbl_precio.configure(
-            text=f"Precio por litro: ${float(precio):.2f}" if precio is not None else "Precio por litro: sin definir"
+            text=f" Precio por litro: ${float(precio):.2f}" if precio is not None else " Precio por litro: sin definir"
         )
 
         for item in self.tabla.get_children():
